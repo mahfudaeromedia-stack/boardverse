@@ -7,8 +7,9 @@ import type {State} from '../game-core/types';
 import {boardSize,ladders,snakes,square,propertyPoint} from '../games/boards';
 import {drawBoard,piecePositions,snakeCurve,playerColor,seatColors,type Motion} from './board-render';
 import {themeOf} from './themes';
+import {ludoSeatView,shortestAngle} from './ludo-presentation';
 export type CameraMemory={position:number[];target:number[]};
-type SceneOptions={view:'2D'|'3D';onReady:()=>void;onAssetError:(msg:string)=>void};
+type SceneOptions={view:'2D'|'3D';onReady:()=>void;onAssetError:(msg:string)=>void;onTurnCamera:(moving:boolean)=>void;onRoll:()=>void};
 const assetPath=(s:string)=>import.meta.env.BASE_URL+s;
 const loader=new GLTFLoader();
 const pipPattern:Record<number,number[][]>={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[-1,1],[1,-1],[1,1]],5:[[-1,-1],[-1,1],[0,0],[1,-1],[1,1]],6:[[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]};
@@ -18,9 +19,12 @@ export function mountScene(host:HTMLElement,initial:State,onPiece:(p:number,i:nu
  const scene=new THREE.Scene();let disposed=false,state=initial,view=opts.view;
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.10;host.appendChild(renderer.domElement);
  const camera=new THREE.PerspectiveCamera(36,1,.1,180);const top=new THREE.OrthographicCamera(-10,10,10,-10,.1,180);top.position.set(0,30,0);top.up.set(0,0,-1);top.lookAt(0,0,0);
- const extent=jungle?16.5:n+5.4;
+ const extent=jungle?16.5:n+5.4;const ludo=initial.config.game==='ludo';
+ let tracked=initial.active,flatAngle=ludo?ludoSeatView(initial.players.length,tracked,n).flatBearing:0;
+ let turnCamera:{from:number;delta:number;flatFrom:number;flatDelta:number;radius:number;height:number;elapsed:number}|null=null;
+ const orientTop=(a:number)=>{flatAngle=a;top.up.set(-Math.sin(a),0,-Math.cos(a));top.lookAt(0,0,0)};
  const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.enablePan=false;orbit.minDistance=n*.88;orbit.maxDistance=n*4.2;orbit.maxPolarAngle=Math.PI*.44;orbit.minPolarAngle=.15;
- camera.position.set(n*.55,n*1.85,n*1.4);orbit.target.set(0,0,0);if(memory.current){camera.position.fromArray(memory.current.position);orbit.target.fromArray(memory.current.target)}orbit.update();
+ camera.position.set(n*.55,n*1.85,n*1.4);orbit.target.set(0,0,0);if(ludo){const a=ludoSeatView(initial.players.length,tracked,n).bearing,r=Math.hypot(n*.55,n*1.4);camera.position.set(r*Math.sin(a),n*1.85,r*Math.cos(a));orientTop(flatAngle)}else if(memory.current){camera.position.fromArray(memory.current.position);orbit.target.fromArray(memory.current.target)}orbit.update();
  scene.add(new THREE.HemisphereLight('#fff4dc','#3e5142',2.0));const sun=new THREE.DirectionalLight('#ffebc7',3.1);sun.position.set(-n,n*1.7,n*.65);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-extent*.65;sun.shadow.camera.right=extent*.65;sun.shadow.camera.top=extent*.65;sun.shadow.camera.bottom=-extent*.65;sun.shadow.bias=-.0004;scene.add(sun);
  const fill=new THREE.DirectionalLight('#b9e5f3',.8);fill.position.set(n,n,n*-1);scene.add(fill);
  const staticGroup=new THREE.Group();scene.add(staticGroup);
@@ -63,6 +67,10 @@ export function mountScene(host:HTMLElement,initial:State,onPiece:(p:number,i:nu
   for(const [face,pips] of Object.entries(pipPattern)){const normal=normals[+face],q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),normal);for(const [x,y] of pips){const pip=new THREE.Mesh(pipGeo,pipMat);pip.position.set(x*.205,y*.205,.382).applyQuaternion(q);pip.quaternion.copy(q);pip.scale.z=.24;die.add(pip)}}
   die.position.set(n/2-.8-k*.95,(jungle?.58:.03)+.43,n/2+1.05);scene.add(die);diceGroups.push(die);
  }
+ const dockPads:THREE.Mesh[]=[];
+ if(ludo){for(const pl of initial.players){const d=ludoSeatView(initial.players.length,pl.id,n).dock;const pad=box(1.45,.22,1.45,playerColor(initial,pl.id),d.x,-.18,d.z);dockPads.push(pad)}}
+ function placeDice(){if(!ludo)return;const d=ludoSeatView(state.players.length,state.active,n).dock;diceGroups[0].position.set(d.x,.46,d.z);dockPads.forEach((pad,i)=>{const mat=pad.material as THREE.MeshStandardMaterial;mat.emissive.set(i===state.active?playerColor(state,i):'#000000');mat.emissiveIntensity=i===state.active?.35:0})}
+ placeDice();
  let rolling=false,dice:number[]=[];
  function setDice(next:number[],isRolling:boolean){rolling=isRolling;dice=next.slice();if(!rolling){diceGroups.forEach((die,i)=>{die.quaternion.setFromUnitVectors(normals[dice[i]||1],new THREE.Vector3(0,1,0));die.position.y=(jungle?.58:.03)+.43})}}
  const readiness=async()=>{
@@ -91,7 +99,13 @@ export function mountScene(host:HTMLElement,initial:State,onPiece:(p:number,i:nu
  const ownership=new Map<number,THREE.Mesh>();
  let ownerKey='';
  function update(s:State,motion?:Motion){
-  state=s;const poses=piecePositions(s,motion);
+  state=s;
+  if(ludo&&s.active!==tracked){
+   tracked=s.active;const aim=ludoSeatView(s.players.length,tracked,n),from=Math.atan2(camera.position.x,camera.position.z);
+   turnCamera={from,delta:shortestAngle(from,aim.bearing),flatFrom:flatAngle,flatDelta:shortestAngle(flatAngle,aim.flatBearing),radius:Math.hypot(camera.position.x,camera.position.z),height:camera.position.y,elapsed:0};
+   orbit.enabled=false;placeDice();opts.onTurnCamera(true);
+  }
+  const poses=piecePositions(s,motion);
   for(const p of poses){const item=groups.get(p.player+':'+p.piece);if(!item)continue;const same=poses.filter(q=>q.x===p.x&&q.y===p.y),isStart=s.config.game==='snakes'&&p.x===square(0).x&&p.y===square(0).y;const index=same.indexOf(p);let dx=isStart?(index%2-.5)*.34:(index-(same.length-1)/2)*.22,dy=isStart?(Math.floor(index/2)-Math.floor((same.length-1)/2)/2)*.30:0;
    const moving=motion?.player===p.player&&motion.piece===p.piece;const lift=moving?motion?.lift??0:0;
    item.group.position.copy(xy(p.x+dx,p.y+dy,surface+.025+lift));item.group.scale.setScalar(isStart?.66:1);item.ring.position.copy(xy(p.x+dx,p.y+dy,surface+.032));item.ring.visible=p.player===s.active&&(s.phase!=='select'||legalMoves(s).includes(p.piece));
@@ -101,10 +115,10 @@ export function mountScene(host:HTMLElement,initial:State,onPiece:(p:number,i:nu
    for(const [tile,player] of Object.entries(s.owners)){const index=+tile,p=propertyPoint(index),v=xy(p.x,p.y);if(!ownership.has(index))ownership.set(index,box(.22,.27,.22,playerColor(s,player),v.x-.28,.135,v.z-.27,scene));else (ownership.get(index)!.material as THREE.MeshStandardMaterial).color.set(playerColor(s,player))}
   }
  }
- let down={x:0,y:0};const onDown=(e:PointerEvent)=>{down={x:e.clientX,y:e.clientY}};const onUp=(e:PointerEvent)=>{if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>8)return;const r=renderer.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),view==='2D'?top:camera);const hit=ray.intersectObjects(interactive)[0];if(hit)onPiece(hit.object.userData.player,hit.object.userData.piece)};
+ let down={x:0,y:0};const onDown=(e:PointerEvent)=>{down={x:e.clientX,y:e.clientY}};const onUp=(e:PointerEvent)=>{if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>8)return;const r=renderer.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),view==='2D'?top:camera);if(ray.intersectObjects(diceGroups,true).length){opts.onRoll();return}const hit=ray.intersectObjects(interactive)[0];if(hit)onPiece(hit.object.userData.player,hit.object.userData.piece)};
  renderer.domElement.addEventListener('pointerdown',onDown);renderer.domElement.addEventListener('pointerup',onUp);
- const resize=()=>{const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),a=w/h;camera.aspect=a;camera.zoom=Math.min(1,a*.96);camera.updateProjectionMatrix();const span=extent/Math.min(1,a);top.left=-span*a/2;top.right=span*a/2;top.top=span/2;top.bottom=-span/2;top.updateProjectionMatrix();renderer.setSize(w,h,false)};
+ const resize=()=>{const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),a=w/h;camera.aspect=a;camera.zoom=Math.min(ludo?.81:1,a*.96);if(ludo)camera.setViewOffset(w,h,0,h*.04,w,h);camera.updateProjectionMatrix();const span=extent/Math.min(1,a);top.left=-span*a/2;top.right=span*a/2;top.top=span/2;top.bottom=-span/2;top.updateProjectionMatrix();renderer.setSize(w,h,false)};
  const ro=new ResizeObserver(resize);ro.observe(host);resize();orbit.enabled=view==='3D';
- let frame=0,last=performance.now();const animate=(now:number)=>{const dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;orbit.update();if(rolling){diceGroups.forEach((die,i)=>{die.rotation.x+=dt*(8+i*1.9);die.rotation.y+=dt*5.7;die.rotation.z+=dt*4.2;die.position.y=(jungle?.58:.03)+.48+Math.abs(Math.sin(now*.012+i))*.42})}renderer.render(scene,view==='2D'?top:camera);frame=requestAnimationFrame(animate)};frame=requestAnimationFrame(animate);update(initial);void readiness();
- return {update,setDice,setView:(v:'2D'|'3D')=>{view=v;orbit.enabled=v==='3D';resize()},dispose:()=>{disposed=true;memory.current={position:camera.position.toArray(),target:orbit.target.toArray()};cancelAnimationFrame(frame);ro.disconnect();orbit.dispose();renderer.domElement.removeEventListener('pointerdown',onDown);renderer.domElement.removeEventListener('pointerup',onUp);release(scene);loadedRoots.forEach(release);texture?.dispose();renderer.dispose();renderer.domElement.remove()}};
+ let frame=0,last=performance.now();const animate=(now:number)=>{const dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;if(turnCamera){const c=turnCamera;c.elapsed+=dt;const q=Math.min(1,c.elapsed/.72),e=q*q*(3-2*q),a=c.from+c.delta*e;camera.position.set(c.radius*Math.sin(a),c.height,c.radius*Math.cos(a));camera.lookAt(0,0,0);orientTop(c.flatFrom+c.flatDelta*e);top.zoom=1-.25*Math.sin(Math.PI*q);top.updateProjectionMatrix();if(q===1){turnCamera=null;orbit.enabled=view==='3D';orbit.update();opts.onTurnCamera(false)}}else orbit.update();if(rolling){diceGroups.forEach((die,i)=>{die.rotation.x+=dt*(8+i*1.9);die.rotation.y+=dt*5.7;die.rotation.z+=dt*4.2;die.position.y=(jungle?.58:.03)+.48+Math.abs(Math.sin(now*.012+i))*.42})}renderer.render(scene,view==='2D'?top:camera);frame=requestAnimationFrame(animate)};frame=requestAnimationFrame(animate);update(initial);void readiness();
+ return {update,setDice,setView:(v:'2D'|'3D')=>{view=v;orbit.enabled=v==='3D'&&!turnCamera;resize()},dispose:()=>{disposed=true;memory.current={position:camera.position.toArray(),target:orbit.target.toArray()};cancelAnimationFrame(frame);ro.disconnect();orbit.dispose();renderer.domElement.removeEventListener('pointerdown',onDown);renderer.domElement.removeEventListener('pointerup',onUp);release(scene);loadedRoots.forEach(release);texture?.dispose();renderer.dispose();renderer.domElement.remove()}};
 }
