@@ -1,0 +1,4 @@
+import type {State} from '../game-core/types';
+const open=()=>new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('boardverse',1);req.onupgradeneeded=()=>req.result.createObjectStore('matches');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
+export async function save(s:State){const db=await open();return new Promise<void>((res,rej)=>{const tx=db.transaction('matches','readwrite');tx.objectStore('matches').put(s,'active');tx.oncomplete=()=>{db.close();res()};tx.onerror=()=>{db.close();rej(tx.error)}})}
+export async function load():Promise<State|undefined>{const db=await open();return new Promise((res,rej)=>{const req=db.transaction('matches').objectStore('matches').get('active');req.onsuccess=()=>{db.close();res(req.result?.version===1?req.result:undefined)};req.onerror=()=>{db.close();rej(req.error)}})}
