@@ -38,3 +38,11 @@ Chess, Checkers, Halma, Reversi, Congklak, Backgammon, Domino, Connect Four, Tic
 
 ### Engineering contract
 One owner per rule/component; no forbidden CSS overrides; no unrelated changes or regressions. One HISTORY.md. Initial full source, subsequent delta-only delivery.
+
+## v0.1.1 — JOB 01 corrective delta (22 December 2026)
+**Status:** prior visual acceptance rejected; corrected build submitted for re-test, not accepted.
+- Action presentation separated from game rules. Dice reveal, per-square motion, snake/ladder traversal, final result hold, then next turn. Lock all game actions while movement runs; AI uses same presentation. Ludo reveals dice before piece selection and animates selected pieces; Property moves around the perimeter before purchase.
+- Dice tray identifies acting player, roll total and movement event; current turn remains separate. Visible Start zone for Snakes. Board tile number plates remain readable over paths. 3D scene retained during animation and camera view changes.
+- Original illustrated environments for Royal Kingdom, Jungle Expedition and Indonesia; responsive board-centered gameplay, compact setup preview, themed swatches for those three environments. Remaining six theme art kits and production-level board/landmark models are still pending. Existing lobby art retained.
+- No rules changed; Property remains the JOB 01 economy prototype. Single HISTORY file; delta overlay at repository root, restart dev server and reload. No dependency changes.
+- Verification: original 14 engine tests plus 5 new turn-presentation tests; TypeScript/Vite build. Live target-device visual and interaction acceptance still required.

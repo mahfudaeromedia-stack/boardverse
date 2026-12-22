@@ -1,64 +1,98 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {type GameId,type ThemeId,type State,type Config,type Action} from '../../../packages/game-core/types';
-import {createGame,applyAction,legalMoves,randomDice} from '../../../packages/game-core/engine';
+import {createGame,applyAction,legalMoves,randomDice,sum} from '../../../packages/game-core/engine';
 import {themes,themeOf,games} from '../../../packages/engines/themes';
-import {drawBoard,piecePositions,playerColor} from '../../../packages/engines/board-render';
+import {drawBoard,piecePositions,playerColor,snakeCurve,type Motion} from '../../../packages/engines/board-render';
 import {boardSize,propertyTiles} from '../../../packages/games/boards';
 import {mountScene,type CameraMemory} from '../../../packages/engines/scene';
 import {save,load} from '../../../packages/persistence/save';
+import {planTurn,applyVisualStep} from '../../../packages/engines/turn-presentation';
 import './style.css';
+const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+const sceneArt=(id:ThemeId)=>['royal','jungle','indonesia'].includes(id)?'url(/'+id+'-scene.png)':'none';
 
 const gameIds:GameId[]=['ludo','snakes','property'];
 const defaultTheme:Record<GameId,ThemeId>={ludo:'royal',snakes:'jungle',property:'indonesia'};
 function Dice({n}:{n:number}){const pattern:Record<number,number[]>={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};return <span className="die" aria-label={'Die '+n}>{Array.from({length:9},(_,i)=><i key={i} className={pattern[n]?.includes(i)?'pip':'empty'}/>)}</span>}
-function GameBoard({state,view,onMove,onFallback,reset}:{state:State;view:'2D'|'3D';onMove:(i:number)=>void;onFallback:()=>void;reset:number}){
- const canvas=useRef<HTMLCanvasElement>(null),host=useRef<HTMLDivElement>(null);const memory=useRef<CameraMemory|null>(null),lastReset=useRef(reset);const moveRef=useRef(onMove);moveRef.current=onMove;
- useEffect(()=>{if(view==='2D'&&canvas.current)drawBoard(canvas.current,state);if(view==='3D'&&host.current){if(lastReset.current!==reset){memory.current=null;lastReset.current=reset}try{return mountScene(host.current,state,(p,i)=>{if(p===state.active)moveRef.current(i)},memory)}catch(e){console.warn(e);onFallback()}}},[state,view,reset]);
- return <div className={'board-stage '+(view==='3D'?'three':'flat')}>{view==='3D'?<div ref={host} className="scene"/>:<canvas ref={canvas} width={1200} height={1200} aria-label="Interactive game board" onClick={e=>{const rect=e.currentTarget.getBoundingClientRect(),n=boardSize(state.config.game),x=(e.clientX-rect.left)/rect.width*n-.5,y=(e.clientY-rect.top)/rect.height*n-.5;const p=piecePositions(state).filter(p=>p.player===state.active).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(p&&Math.hypot(p.x-x,p.y-y)<.7)onMove(p.piece)}}/>}</div>
+function GameBoard({state,view,onMove,onFallback,reset,motion}:{state:State;motion?:Motion;view:'2D'|'3D';onMove:(i:number)=>void;onFallback:()=>void;reset:number}){
+ const canvas=useRef<HTMLCanvasElement>(null),host=useRef<HTMLDivElement>(null);const memory=useRef<CameraMemory|null>(null),lastReset=useRef(reset);const moveRef=useRef(onMove);moveRef.current=onMove;const activeRef=useRef(state.active);activeRef.current=state.active;const scene=useRef<ReturnType<typeof mountScene>|null>(null);
+ useEffect(()=>{if(view==='3D'&&host.current){if(lastReset.current!==reset){memory.current=null;lastReset.current=reset}try{scene.current=mountScene(host.current,state,(p,i)=>{if(p===activeRef.current)moveRef.current(i)},memory);return()=>{scene.current?.dispose();scene.current=null}}catch(e){console.warn(e);onFallback()}}},[state.config.game,state.config.theme,view,reset]);
+ useEffect(()=>{if(view==='2D'&&canvas.current)drawBoard(canvas.current,state,true,true,motion);else scene.current?.update(state,motion)},[state,view,motion,reset]);
+ return <div className={'board-stage '+(view==='3D'?'three':'flat')}>{view==='3D'?<div ref={host} className="scene"/>:<canvas ref={canvas} width={1200} height={1200} aria-label="Interactive game board" onClick={e=>{const rect=e.currentTarget.getBoundingClientRect(),n=boardSize(state.config.game),pad=state.config.game==='snakes'?1.35:0,x=(e.clientX-rect.left)/rect.width*(n+pad)-pad/2-.5,y=(e.clientY-rect.top)/rect.height*(n+pad)-.5;const p=piecePositions(state).filter(p=>p.player===state.active).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(p&&Math.hypot(p.x-x,p.y-y)<.7)onMove(p.piece)}}/>}</div>
 }
 function App(){
  const [screen,setScreen]=useState<'lobby'|'setup'|'game'>('lobby');
  const [game,setGame]=useState<GameId>('ludo'),[theme,setTheme]=useState<ThemeId>('royal'),[players,setPlayers]=useState(4),[mode,setMode]=useState<'local'|'ai'>('ai'),[view,setView]=useState<'2D'|'3D'>('3D'),[cycles,setCycles]=useState(1);
  const [state,setState]=useState<State|null>(null),[saved,setSaved]=useState<State|undefined>(),[settings,setSettings]=useState(false),[history,setHistory]=useState(false),[rolling,setRolling]=useState(false),[reset,setReset]=useState(0),[notice,setNotice]=useState(''),[sound,setSound]=useState(true);
+ const busyRef=useRef(false),[busy,setBusy]=useState(false),[visual,setVisual]=useState<State|null>(null),[motion,setMotion]=useState<Motion|undefined>(),[result,setResult]=useState<{actor:string;dice:number[];message:string}|null>(null);
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),audio=useRef<AudioContext|null>(null);
  useEffect(()=>{load().then(setSaved).catch(()=>setNotice('Saved games unavailable in this browser.'));return()=>{if(timer.current)clearTimeout(timer.current)}},[]);
  useEffect(()=>{if(state){setSaved(state);save(state).catch(()=>setNotice('Unable to save locally.'))}},[state]);
  const tone=()=>{if(!sound)return;try{const a=audio.current??new AudioContext();audio.current=a;void a.resume();const o=a.createOscillator(),g=a.createGain();o.type='triangle';o.frequency.setValueAtTime(380,a.currentTime);o.frequency.exponentialRampToValueAtTime(160,a.currentTime+.12);g.gain.setValueAtTime(.08,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.15);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.16)}catch{}};
- const dispatch=(a:Action)=>{setState(s=>s?applyAction(s,a):s);tone()};
- const roll=()=>{if(!state||state.phase!=='roll'||rolling)return;const dice=randomDice(state);setRolling(true);tone();timer.current=setTimeout(()=>{setState(s=>s?applyAction(s,{type:'roll',dice}):s);setRolling(false)},420)};
- useEffect(()=>{if(!state||screen!=='game'||!state.players[state.active].bot||rolling||settings||history)return;const id=setTimeout(()=>{if(state.phase==='roll')roll();else if(state.phase==='select'){const m=legalMoves(state);if(m.length)dispatch({type:'move',piece:m[0]})}else if(state.phase==='buy')dispatch({type:'buy',accept:state.players[state.active].cash>500})},620);return()=>clearTimeout(id)},[state,screen,rolling,settings,history]);
+ const dispatch=async(a:Action)=>{
+  if(!state||busyRef.current)return;
+  const before=state,next=applyAction(before,a);
+  if(next===before)return;
+  busyRef.current=true;setBusy(true);
+  const actor=before.players[before.active].name,dice=a.type==='roll'?a.dice:before.dice;
+  const report=(message:string,shown=dice)=>setResult({actor,dice:shown,message});
+  try{
+   if(a.type==='roll'){setRolling(true);report('Rolling…',[]);tone();await pause(620);setRolling(false);report('Rolled '+dice.join(' + ')+(dice.length>1?' = '+sum(dice):''));await pause(950)}
+   let frame=before;setVisual(frame);
+   for(const step of planTurn(before,a,next)){
+    const target=applyVisualStep(frame,step),from=piecePositions(frame).find(p=>p.player===step.player&&p.piece===step.piece)!,to=piecePositions(target).find(p=>p.player===step.player&&p.piece===step.piece)!;
+    report(step.message);
+    const route=step.kind==='snake'?snakeCurve(from,to):[from,to];
+    const startTime=performance.now();
+    await new Promise<void>(resolve=>{const tick=(time:number)=>{const f=Math.min(1,(time-startTime)/step.duration),index=f*(route.length-1),i=Math.floor(index),j=Math.min(i+1,route.length-1),t=index-i;setMotion({player:step.player,piece:step.piece,x:route[i].x+(route[j].x-route[i].x)*t,y:route[i].y+(route[j].y-route[i].y)*t});if(f<1)requestAnimationFrame(tick);else resolve()};requestAnimationFrame(tick)});
+    frame=target;setVisual(frame);setMotion(undefined);
+   }
+   const stepped=planTurn(before,a,next);
+   const firstOld=next.log.indexOf(before.log[0]);const events=next.log.slice(0,firstOld<0?3:firstOld).filter(v=>!v.includes(' rolled '));
+   const latest=events[0];
+   const finish=before.config.game==='snakes'?'Square '+next.players[before.active].pieces[0]:before.config.game==='property'?propertyTiles(before.config.theme)[next.players[before.active].pieces[0]].name:'';
+   const last=stepped[stepped.length-1];
+   const summary=before.config.game==='snakes'&&a.type==='roll'&&before.players[before.active].pieces[0]+sum(dice)>100?'Exact finish required · stay on '+before.players[before.active].pieces[0]:next.phase==='select'?'Choose a highlighted piece':last&&(last.kind==='ladder'||last.kind==='snake')?last.message:latest|| (finish?'Arrived · '+finish:!stepped.length&&a.type==='roll'?'No legal move':'Move complete');
+   report(summary+(next.phase==='roll'&&next.active===before.active?' · Roll again':''));
+   await pause(a.type==='roll'||stepped.length?750:300);
+   setState(next);setVisual(null);tone();
+  }finally{setMotion(undefined);setRolling(false);busyRef.current=false;setBusy(false)}
+ };
+ const roll=()=>{if(!state||state.phase!=='roll'||busyRef.current)return;void dispatch({type:'roll',dice:randomDice(state)})};
+ useEffect(()=>{if(!state||screen!=='game'||!state.players[state.active].bot||busy||settings||history)return;const id=setTimeout(()=>{if(state.phase==='roll')roll();else if(state.phase==='select'){const m=legalMoves(state);if(m.length)void dispatch({type:'move',piece:m[0]})}else if(state.phase==='buy')void dispatch({type:'buy',accept:state.players[state.active].cash>500})},800);return()=>clearTimeout(id)},[state,screen,busy,settings,history]);
  const choose=(g:GameId)=>{setGame(g);setTheme(defaultTheme[g]);setPlayers(4);setScreen('setup')};
- const start=()=>{if(timer.current)clearTimeout(timer.current);setRolling(false);setHistory(false);setNotice('');setState(createGame({game,theme,players,mode,view,purchaseCycles:cycles}));setScreen('game')};
- const resume=()=>{if(saved){setState(saved);setView(saved.config.view);setScreen('game')}};
+ const start=()=>{if(timer.current)clearTimeout(timer.current);setRolling(false);setResult(null);setVisual(null);setHistory(false);setNotice('');setState(createGame({game,theme,players,mode,view,purchaseCycles:cycles}));setScreen('game')};
+ const resume=()=>{if(saved){setResult(null);setVisual(null);setState(saved);setView(saved.config.view);setScreen('game')}};
  useEffect(()=>{if(screen==='game'&&state&&state.config.view!==view)setState(s=>s?{...s,config:{...s.config,view}}:s)},[screen,view,state?.config.view]);
- const back=()=>{if(timer.current)clearTimeout(timer.current);setRolling(false);setScreen('lobby');setHistory(false)};
+ const back=()=>{if(busyRef.current)return;if(timer.current)clearTimeout(timer.current);setRolling(false);setScreen('lobby');setHistory(false)};
  const activeTheme=themeOf(screen==='game'&&state?state.config.theme:theme);const p=state?.players[state.active];
- const canAct=!!state&&!p?.bot&&!rolling;
+ const canAct=!!state&&!p?.bot&&!busy;
  const move=(i:number)=>{if(canAct&&state?.phase==='select'&&legalMoves(state).includes(i))dispatch({type:'move',piece:i})};
  let pending=state&&state.pending!==null?propertyTiles(state.config.theme)[state.pending]:null;
- return <main className={'app '+screen+' theme-'+activeTheme.id} style={{'--theme-accent':activeTheme.accent,'--theme-dark':activeTheme.dark,'--theme-ground':activeTheme.ground,'--theme-sky':activeTheme.sky} as React.CSSProperties}>
+ return <main className={'app '+screen+' theme-'+activeTheme.id} style={{'--theme-accent':activeTheme.accent,'--theme-dark':activeTheme.dark,'--theme-ground':activeTheme.ground,'--theme-sky':activeTheme.sky,'--scene-art':sceneArt(activeTheme.id)} as React.CSSProperties}>
  {screen==='lobby'&&<><header className="lobby-header"><div className="brand">BOARD<span>VERSE</span><small>TABLETOP WORLDS</small></div><button className="icon-carved" onClick={()=>setSettings(true)} aria-label="Settings">⚙</button></header>
  <section className="world-picker" aria-label="Select game">
  <div className="world-art" aria-hidden="true"/>
  {gameIds.map((g,i)=><button key={g} className={'world-gate gate-'+g} onClick={()=>choose(g)}><span className="world-name">{games[g].name}</span><small>{games[g].desc}</small><span className="world-arrow">▶</span></button>)}
- </section><footer className="lobby-foot">{saved&&saved.phase!=='done'?<button className="carved secondary" onClick={resume}>↻ Continue Match</button>:<span/>}<span className="build-stamp">FOUNDATION BUILD · 0.1.0</span></footer></>}
+ </section><footer className="lobby-foot">{saved&&saved.phase!=='done'?<button className="carved secondary" onClick={resume}>↻ Continue Match</button>:<span/>}<span className="build-stamp">FOUNDATION BUILD · 0.1.1</span></footer></>}
  {screen==='setup'&&<><header className="page-header"><button className="icon-carved" onClick={back} aria-label="Back">‹</button><h1>{games[game].name}</h1><button className="icon-carved" onClick={()=>setSettings(true)} aria-label="Settings">⚙</button></header>
  <div className="setup-layout"><section className={'theme-preview preview-'+game}><div className="preview-art"/><div className="preview-caption"><h2>{activeTheme.name}</h2><p>{activeTheme.sub}</p></div></section>
- <section className="setup-scroll parchment"><h2>Prepare the table</h2><label>Play mode</label><div className="choice-row">{(['ai','local'] as const).map(v=><button key={v} className={mode===v?'chosen':''} onClick={()=>setMode(v)}>{v==='ai'?'🤖  vs AI':'Local Multiplayer'}</button>)}</div>
+ <section className="setup-scroll parchment"><h2>Prepare the table</h2><label>Play mode</label><div className="choice-row">{(['ai','local'] as const).map(v=><button key={v} className={mode===v?'chosen':''} onClick={()=>setMode(v)}>{v==='ai'?'vs AI':'Local Multiplayer'}</button>)}</div>
  <label>Players</label><div className="choice-row">{Array.from({length:games[game].max-1},(_,i)=>i+2).map(n=><button key={n} className={n===players?'chosen':''} onClick={()=>setPlayers(n)}>{n}</button>)}</div>
- <label>World theme</label><div className="theme-options">{themes.filter(t=>t.game===game).map(t=><button key={t.id} className={theme===t.id?'chosen':''} style={{'--swatch':t.ground} as React.CSSProperties} onClick={()=>setTheme(t.id)}><span className="theme-swatch"/>{t.name}</button>)}</div>
+ <label>World theme</label><div className="theme-options">{themes.filter(t=>t.game===game).map(t=><button key={t.id} className={theme===t.id?'chosen':''} style={{'--swatch':t.ground,'--swatch-art':sceneArt(t.id)} as React.CSSProperties} onClick={()=>setTheme(t.id)}><span className="theme-swatch"/>{t.name}</button>)}</div>
  <label>View</label><div className="choice-row">{(['2D','3D'] as const).map(v=><button key={v} className={view===v?'chosen':''} onClick={()=>setView(v)}>{v}</button>)}</div>
  {game==='property'&&<><label>Purchase after board cycles</label><div className="choice-row">{[0,1,2].map(n=><button key={n} className={cycles===n?'chosen':''} onClick={()=>setCycles(n)}>{n===0?'Immediate':n}</button>)}</div><p className="hint">Economy prototype: purchase, rent and cycle income. Full card, auction, and development rules follow in JOB 03.</p></>}
  <p className="hint">Foundation ruleset · local play. Online rooms and additional rule modes are not enabled in this build.</p>
  <button className="carved play" onClick={start}>▶  Start Game</button></section></div></>}
- {screen==='game'&&state&&<><header className="game-header"><button className="icon-carved" onClick={back} aria-label="Return to lobby">‹</button><div className="game-name"><strong>{games[state.config.game].name}</strong><small>{activeTheme.name}</small></div><div className="view-switch"><button className={view==='2D'?'chosen':''} onClick={()=>setView('2D')}>2D</button><button className={view==='3D'?'chosen':''} onClick={()=>setView('3D')}>3D</button></div><button className="icon-carved" title="Reset camera" onClick={()=>setReset(n=>n+1)}>↻</button><button className="icon-carved" onClick={()=>setSettings(true)} aria-label="Settings">⚙</button></header>
- <div className="player-rail">{state.players.map(pl=><div key={pl.id} className={'player-ticket '+(pl.id===state.active?'active':'')} style={{'--player-color':playerColor(state,pl.id)} as React.CSSProperties}><span className="token-avatar">{pl.bot?'♟':pl.name[0]}</span><div><strong>{pl.name}</strong><small>{state.config.game==='property'?pl.cash+' CR':state.config.game==='snakes'?'Square '+pl.pieces[0]:pl.pieces.filter(n=>n===56).length+' / 4 Home'}</small></div>{pl.id===state.active&&<span className="turn-arrow">◀</span>}</div>)}</div>
- <section className="play-area"><GameBoard key={state.config.game+state.config.theme} state={state} view={view} onMove={move} onFallback={()=>{setView('2D');setNotice('3D unavailable. Switched to 2D.')}} reset={reset}/>{pending&&state.phase==='buy'&&<aside className="property-deed parchment"><small>PROPERTY DEED</small><h2>{pending.name}</h2><strong>{pending.price} CR</strong><p>{p?.name} may purchase this property.</p><div className="choice-row"><button disabled={!canAct} onClick={()=>dispatch({type:'buy',accept:false})}>Decline</button><button className="chosen" disabled={!canAct} onClick={()=>dispatch({type:'buy',accept:true})}>Purchase</button></div></aside>}
+ {screen==='game'&&state&&<><header className="game-header"><button className="icon-carved" disabled={busy} onClick={back} aria-label="Return to lobby">‹</button><div className="game-name"><strong>{games[state.config.game].name}</strong><small>{activeTheme.name}</small></div><div className="view-switch"><button className={view==='2D'?'chosen':''} disabled={busy} onClick={()=>setView('2D')}>2D</button><button className={view==='3D'?'chosen':''} disabled={busy} onClick={()=>setView('3D')}>3D</button></div><button className="icon-carved" title="Reset camera" disabled={busy} onClick={()=>setReset(n=>n+1)}>↻</button><button className="icon-carved" disabled={busy} onClick={()=>setSettings(true)} aria-label="Settings">⚙</button></header>
+ <div className="player-rail">{(visual??state).players.map(pl=><div key={pl.id} className={'player-ticket '+(pl.id===state.active?'active':'')} style={{'--player-color':playerColor(state,pl.id)} as React.CSSProperties}><span className="token-avatar">{pl.bot?'♟':pl.name[0]}</span><div><strong>{pl.name}</strong><small>{state.config.game==='property'?pl.cash+' CR':state.config.game==='snakes'?'Square '+pl.pieces[0]:pl.pieces.filter(n=>n===56).length+' / 4 Home'}</small></div>{pl.id===state.active&&<span className="turn-arrow">◀</span>}</div>)}</div>
+ <section className="play-area"><GameBoard key={state.config.game+state.config.theme} state={visual??state} motion={motion} view={view} onMove={move} onFallback={()=>{setView('2D');setNotice('3D unavailable. Switched to 2D.')}} reset={reset}/>{pending&&state.phase==='buy'&&<aside className="property-deed parchment"><small>PROPERTY DEED</small><h2>{pending.name}</h2><strong>{pending.price} CR</strong><p>{p?.name} may purchase this property.</p><div className="choice-row"><button disabled={!canAct} onClick={()=>dispatch({type:'buy',accept:false})}>Decline</button><button className="chosen" disabled={!canAct} onClick={()=>dispatch({type:'buy',accept:true})}>Purchase</button></div></aside>}
  {state.phase==='done'&&<aside className="property-deed parchment"><small>VICTORY</small><h2>{state.players[state.winner!].name} wins!</h2><button className="carved" onClick={back}>Return to lobby</button></aside>}</section>
- <footer className="game-toolbar"><button className="icon-carved history-button" onClick={()=>setHistory(!history)} title="Match history">☰</button><div className="turn-info"><strong>{state.phase==='done'?'Match complete':p?.name+(p?.bot?' is thinking…':"'s turn")}</strong><small>{state.phase==='select'?'Choose a highlighted legal piece':state.phase==='buy'?'Purchase decision':state.log[0]}</small></div>
+ <footer className="game-toolbar"><div className="turn-info"><small className="turn-caption">CURRENT TURN</small><strong>{state.phase==='done'?'Match complete':p?.name==='You'?'Your turn':p?.name+"'s turn"}</strong><small>{busy?'Please wait for the move':state.phase==='select'?'Choose a highlighted piece':state.phase==='buy'?'Purchase decision':p?.bot?'Waiting for AI':'Ready to roll'}</small></div>
+ <div className={'dice-tray '+(rolling?'rolling':'')} aria-live="polite"><span className="dice-actor">{result?result.actor==='You'?'Your roll':result.actor+"'s roll":'Dice tray'}</span><span className="dice-set">{Array.from({length:state.config.game==='property'?2:1},(_,i)=><Dice key={i} n={rolling?((i+state.turn)%6+1):result?.dice[i]??0}/>)}</span><strong className="dice-value">{rolling?'Rolling…':result?.dice.length?result.dice.join(' + ')+(result.dice.length>1?' = '+sum(result.dice):''):'—'}</strong><span className="move-message">{result?.message??'Roll to begin'}</span></div>
  {state.phase==='select'&&canAct&&<div className="piece-buttons">{legalMoves(state).map(i=><button className="mini-token" key={i} onClick={()=>move(i)} aria-label={'Move piece '+(i+1)}>{i+1}</button>)}</div>}
- <button className={'roll-control '+(rolling?'rolling':'')} disabled={!canAct||state.phase!=='roll'} onClick={roll}><span className="dice-set">{Array.from({length:state.config.game==='property'?2:1},(_,i)=><Dice key={i} n={state.dice[i]??6}/>)}</span><strong>ROLL</strong></button></footer>
+ <button className="roll-control" disabled={!canAct||state.phase!=='roll'} onClick={roll}><strong>{busy?'Moving…':'Roll dice'}</strong></button><button className="history-button" disabled={busy} onClick={()=>setHistory(!history)}>☰ Match history</button></footer>
  {history&&<aside className="history-sheet parchment"><button className="close" onClick={()=>setHistory(false)}>×</button><h2>Match history</h2>{state.log.map((v,i)=><p key={i}>{v}</p>)}</aside>}</>}
  {notice&&<div className="notice">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
  {settings&&<div className="modal-shade"><section className="settings parchment"><button className="close" onClick={()=>setSettings(false)}>×</button><h2>Settings</h2><label>Board view</label><div className="choice-row">{(['2D','3D'] as const).map(v=><button key={v} className={v===view?'chosen':''} onClick={()=>setView(v)}>{v}</button>)}</div><label className="sound-line"><span>Sound effects</span><input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/></label><p className="hint">Foundation build · game rules are fixed for the active match.</p><button className="carved" onClick={()=>setSettings(false)}>Done</button></section></div>}

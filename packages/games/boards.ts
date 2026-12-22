@@ -3,7 +3,7 @@ export const track:Point[]=[[1,6],[2,6],[3,6],[4,6],[5,6],[6,5],[6,4],[6,3],[6,2
 export const safe=new Set([0,8,13,21,26,34,39,47]);
 export const ladders:Record<number,number>={3:22,6:45,12:61,25:49,38:78,42:58,63:81,74:94};
 export const snakes:Record<number,number>={98:19,93:33,87:53,72:29,66:47,55:32,39:16,24:8};
-export const square=(n:number):Point=>{if(n===0)return {x:-.6,y:9};const row=Math.floor((n-1)/10),col=(n-1)%10;return {x:row%2===0?col:9-col,y:9-row}};
+export const square=(n:number):Point=>{if(n===0)return {x:0,y:10.05};const row=Math.floor((n-1)/10),col=(n-1)%10;return {x:row%2===0?col:9-col,y:9-row}};
 export function ludoPoint(seat:number,p:number,piece:number):Point{
  if(p<0){const bases=[[2,2],[12,2],[12,12],[2,12]];return {x:bases[seat][0]+(piece%2)*1.5-.75,y:bases[seat][1]+Math.floor(piece/2)*1.5-.75}}
  if(p<=50)return track[(seat*13+p)%52];

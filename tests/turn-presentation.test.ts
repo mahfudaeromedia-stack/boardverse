@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGame,applyAction} from '../packages/game-core/engine';
+import {planTurn,applyVisualStep} from '../packages/engines/turn-presentation';
+import type {GameId,ThemeId} from '../packages/game-core/types';
+const game=(game:GameId,theme:ThemeId)=>createGame({game,theme,players:4,mode:'local',view:'2D',purchaseCycles:1});
+test('Ladder: visible 1 to 6 before climbing, no change to original state',()=>{const s=game('snakes','jungle'),a={type:'roll' as const,dice:[6]},next=applyAction(s,a),steps=planTurn(s,a,next);assert.deepEqual(steps.map(s=>s.position),[1,2,3,4,5,6,45]);assert.equal(steps.at(-1)?.kind,'ladder');assert.equal(steps.reduce(applyVisualStep,s).players[0].pieces[0],45);assert.equal(s.players[0].pieces[0],0);assert.equal(next.active,0)});
+test('Snake: move to the head before descending',()=>{const s=game('snakes','jungle');s.players[0].pieces=[94];const a={type:'roll' as const,dice:[4]},next=applyAction(s,a),steps=planTurn(s,a,next);assert.deepEqual(steps.map(s=>s.position),[95,96,97,98,19]);assert.equal(steps.at(-1)?.kind,'snake');assert.equal(next.active,1)});
+test('Exact finish: no ghost movement if roll overshoots',()=>{const s=game('snakes','jungle');s.players[0].pieces=[98];const a={type:'roll' as const,dice:[5]},next=applyAction(s,a);assert.deepEqual(planTurn(s,a,next),[]);assert.equal(next.players[0].pieces[0],98)});
+test('Ludo: move only after selection, base release on six',()=>{const s=game('ludo','royal'),a={type:'roll' as const,dice:[6]},next=applyAction(s,a);assert.deepEqual(planTurn(s,a,next),[]);const b={type:'move' as const,piece:0},end=applyAction(next,b);assert.deepEqual(planTurn(next,b,end).map(s=>s.position),[0]);const roll={type:'roll' as const,dice:[3]},select=applyAction(end,roll);assert.deepEqual(planTurn(select,b,applyAction(select,b)).map(s=>s.position),[1,2,3])});
+test('Property: individual squares across Start with original purchase rules',()=>{const s=game('property','indonesia');s.players[0].pieces=[38];const a={type:'roll' as const,dice:[2,1]},next=applyAction(s,a);assert.deepEqual(planTurn(s,a,next).map(s=>s.position),[39,0,1]);assert.equal(next.phase,'buy');assert.equal(next.players[0].cycles,1)});
