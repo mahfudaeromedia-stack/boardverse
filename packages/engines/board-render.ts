@@ -5,16 +5,16 @@ import {legalMoves} from '../game-core/engine';
 export const seatColors=['#d74d40','#3e90d6','#42a769','#e9b637'];
 export const districtColors=['#368999','#c45b69','#daaa39','#5c9b75'];
 export const playerColor=(s:State,id:number)=>s.config.game==='ludo'?seatColors[playerSeat(s.players.length,id)]:[...seatColors,'#9a68ce','#e38036'][id];
-export type Motion={player:number;piece:number;x:number;y:number};
+export type Motion={player:number;piece:number;x:number;y:number;lift?:number};
 export function piecePositions(s:State,motion?:Motion){return s.players.flatMap(p=>p.pieces.map((v,i)=>{const pos=s.config.game==='ludo'?ludoPoint(playerSeat(s.players.length,p.id),v,i):s.config.game==='snakes'?square(v):propertyPoint(v);return {...(motion?.player===p.id&&motion.piece===i?motion:pos),player:p.id,piece:i,color:playerColor(s,p.id)}}))}
 export function snakeCurve(a:Point,b:Point):Point[]{const pts:Point[]=[];const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);for(let i=0;i<=50;i++){const t=i/50;const wave=Math.sin(t*Math.PI*4)*Math.sin(t*Math.PI)*Math.min(.65,len*.13);pts.push({x:a.x+t*dx-dy/len*wave,y:a.y+t*dy+dx/len*wave})}return pts}
 function rect(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,fill:string,stroke='#74725c'){c.fillStyle=fill;c.fillRect(x,y,w,h);const g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#ffffff25');g.addColorStop(.55,'#ffffff00');g.addColorStop(1,'#49351e20');c.fillStyle=g;c.fillRect(x,y,w,h);c.strokeStyle=stroke;c.lineWidth=.018;c.strokeRect(x,y,w,h)}
 function label(c:CanvasRenderingContext2D,text:string,x:number,y:number,size=.23,color='#263143',weight='600'){c.fillStyle=color;c.font=weight+' '+size+'px Georgia, serif';c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y)}
 const staticBoards=new WeakMap<HTMLCanvasElement,{key:string;canvas:HTMLCanvasElement}>();
 export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=true,motion?:Motion){
- const n=boardSize(s.config.game),c=canvas.getContext('2d')!,t=themeOf(s.config.theme),pad=pieces&&s.config.game==='snakes'?1.35:0,scale=canvas.width/(n+pad); c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);c.setTransform(scale,0,0,scale,pad*scale/2,0);
+ const n=boardSize(s.config.game),c=canvas.getContext('2d')!,t=themeOf(s.config.theme),pad=pieces&&s.config.game==='snakes'?3.0:0,scale=canvas.width/(n+pad); c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);c.setTransform(scale,0,0,scale,pad*scale/2,pad*scale/2);
  const key=JSON.stringify([s.config.game,s.config.theme,s.owners,canvas.width,canvas.height,paths,pieces]);const cached=pieces?staticBoards.get(canvas):undefined;
- if(cached?.key===key){c.setTransform(1,0,0,1,0,0);c.drawImage(cached.canvas,0,0);c.setTransform(scale,0,0,scale,pad*scale/2,0)}else{
+ if(cached?.key===key){c.setTransform(1,0,0,1,0,0);c.drawImage(cached.canvas,0,0);c.setTransform(scale,0,0,scale,pad*scale/2,pad*scale/2)}else{
  c.fillStyle=t.tile;c.fillRect(0,0,n,n);
  if(s.config.game==='ludo'){
   const corners=[[0,0],[9,0],[9,9],[0,9]];
@@ -31,7 +31,7 @@ export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=tru
    Object.entries(snakes).forEach(([a,b],i)=>{const pts=snakeCurve(square(+a),square(b)),color=['#38834b','#b85d3e','#8060a3','#ce9637'][i%4];c.lineCap='round';c.lineJoin='round';for(let j=pts.length-1;j>0;j--){const q=pts[j],p=pts[j-1],w=.24*(1-j/pts.length*.83);c.beginPath();c.moveTo(q.x+.5,q.y+.5);c.lineTo(p.x+.5,p.y+.5);c.strokeStyle='#263a29';c.lineWidth=w+.045;c.stroke();c.strokeStyle=color;c.lineWidth=w;c.stroke();c.strokeStyle='#ffe7a46b';c.lineWidth=w*.23;c.stroke()}const h=pts[0],q=pts[2],angle=Math.atan2(q.y-h.y,q.x-h.x);c.save();c.translate(h.x+.5,h.y+.5);c.rotate(angle);c.fillStyle=color;c.strokeStyle='#263a29';c.lineWidth=.035;c.beginPath();c.ellipse(-.025,0,.22,.16,0,0,Math.PI*2);c.fill();c.stroke();for(const k of [-1,1]){c.fillStyle='#fff5cf';c.beginPath();c.arc(-.10,k*.078,.043,0,Math.PI*2);c.fill();c.fillStyle='#182a21';c.beginPath();c.arc(-.113,k*.078,.022,0,Math.PI*2);c.fill()}c.restore()})
   }
   for(let i=1;i<=100;i++){const p=square(i);c.fillStyle='#fff8deeb';c.beginPath();c.roundRect(p.x+.035,p.y+.035,.43,.27,.06);c.fill();label(c,String(i),p.x+.25,p.y+.17,.24,'#243c36','bold')}
-  if(pieces){rect(c,0,10.03,2.4,1.12,'#dec08a','#79552b');label(c,'START · 0',1.2,10.93,.25,'#513a20')}
+  if(pieces){rect(c,-1.45,8.45,1.28,1.55,'#dec08a','#79552b');label(c,'START',-.81,9.77,.21,'#513a20')}
  }else{
   c.fillStyle=t.ground;c.fillRect(0,0,n,n);c.fillStyle='#e9e5cf';c.font='bold .56px Georgia';c.textAlign='center';c.fillText('PROPERTY EMPIRE',5.5,4.1);label(c,t.name.toUpperCase(),5.5,4.65,.3,'#fff5dd');
   for(let i=0;i<8;i++){c.fillStyle=['#c9e0ac','#a7c788','#d4dbac'][i%3];c.beginPath();c.ellipse(2.5+(i%4)*1.8,2.1+Math.floor(i/4)*5,.65,.25,(i%3)*.6,0,2*Math.PI);c.fill()}
@@ -42,7 +42,7 @@ export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=tru
  if(pieces){const backing=document.createElement('canvas');backing.width=canvas.width;backing.height=canvas.height;backing.getContext('2d')!.drawImage(canvas,0,0);staticBoards.set(canvas,{key,canvas:backing})}
  }
  if(pieces){
-  const positions=piecePositions(s,motion);for(const p of positions){const overlapping=positions.filter(a=>a.x===p.x&&a.y===p.y);const order=overlapping.indexOf(p);const start=s.config.game==='snakes'&&p.y===10.05;const dx=start?order*.34:overlapping.length>1?(order-(overlapping.length-1)/2)*.18:0;const r=start?.16:s.config.game==='ludo'?.24:.27;
-  c.beginPath();c.arc(p.x+.5+dx,p.y+.5,r,0,Math.PI*2);const grad=c.createRadialGradient(p.x+.5+dx-r*.35,p.y+.5-r*.4,0,p.x+.5+dx,p.y+.5,r);grad.addColorStop(0,'#fff3c8');grad.addColorStop(.3,p.color);grad.addColorStop(1,'#24312c');c.fillStyle=grad;c.shadowColor='#0007';c.shadowBlur=8;c.shadowOffsetY=3;c.fill();c.shadowBlur=0;c.shadowOffsetY=0;c.lineWidth=.055;c.strokeStyle=p.player===s.active&&(s.phase!=='select'||legalMoves(s).includes(p.piece))?'#fff5b8':'#253e36';c.stroke();label(c,String(p.player+1),p.x+.5+dx,p.y+.5,start?.17:.23,'white')}
+  const positions=piecePositions(s,motion);for(const p of positions){const overlapping=positions.filter(a=>a.x===p.x&&a.y===p.y);const order=overlapping.indexOf(p);const start=s.config.game==='snakes'&&p.x===square(0).x&&p.y===square(0).y;const dx=start?(order%2-.5)*.32:overlapping.length>1?(order-(overlapping.length-1)/2)*.18:0;const dy=start?(Math.floor(order/2)-Math.floor((overlapping.length-1)/2)/2)*.3:0;const r=start?.16:s.config.game==='ludo'?.24:.27;
+  c.beginPath();c.arc(p.x+.5+dx,p.y+.5+dy,r,0,Math.PI*2);const grad=c.createRadialGradient(p.x+.5+dx-r*.35,p.y+.5+dy-r*.4,0,p.x+.5+dx,p.y+.5+dy,r);grad.addColorStop(0,'#fff3c8');grad.addColorStop(.3,p.color);grad.addColorStop(1,'#24312c');c.fillStyle=grad;c.shadowColor='#0007';c.shadowBlur=8;c.shadowOffsetY=3;c.fill();c.shadowBlur=0;c.shadowOffsetY=0;c.lineWidth=.055;c.strokeStyle=p.player===s.active&&(s.phase!=='select'||legalMoves(s).includes(p.piece))?'#fff5b8':'#253e36';c.stroke();label(c,String(p.player+1),p.x+.5+dx,p.y+.5+dy,start?.17:.23,'white')}
  }
 }
