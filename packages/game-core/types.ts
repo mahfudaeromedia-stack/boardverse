@@ -1,10 +1,10 @@
 export type GameId='ludo'|'snakes'|'property';
 export type ThemeId='royal'|'classic-ludo'|'galactic'|'jungle'|'classic-snakes'|'dragon'|'indonesia'|'world'|'metro';
-export type Phase='roll'|'select'|'buy'|'done';
+export type Phase='roll'|'select'|'buy'|'card'|'free'|'auction'|'debt'|'done';
 export type Color='red'|'blue'|'green'|'gold';
-export type Player={id:number;name:string;color:Color;bot:boolean;pieces:number[];cash:number;cycles:number};
-export type Config={game:GameId;theme:ThemeId;players:number;mode:'local'|'ai';view:'2D'|'3D';purchaseCycles:number};
-export type State={version:1;config:Config;players:Player[];active:number;phase:Phase;dice:number[];extra:boolean;sixes:number;owners:Record<number,number>;pending:number|null;winner:number|null;log:string[];turn:number};
-export type Action={type:'roll';dice:number[]}|{type:'move';piece:number}|{type:'buy';accept:boolean};
+export type Player={id:number;name:string;color:Color;bot:boolean;pieces:number[];cash:number;cycles:number;jailed?:boolean;jailTurns?:number;held?:import("./cards").Deck[];discount?:boolean;bankrupt?:boolean};
+export type Config={game:GameId;theme:ThemeId;players:number;mode:'local'|'ai';view:'2D'|'3D';purchaseCycles:number;rules?: "basic"|"advanced";auction?:boolean;camera?:"player"|"all";language?:"id"|"en"};
+export type State={version:1;config:Config;players:Player[];active:number;phase:Phase;dice:number[];extra:boolean;sixes:number;owners:Record<number,number>;pending:number|null;winner:number|null;log:string[];turn:number;decks?:Record<import("./cards").Deck,number[]>;card?:{deck:import("./cards").Deck;index:number};buildings?:Record<number,number>;mortgages?:Record<number,boolean>;auction?:{tile:number;bid:number;leader:number|null;bidder:number;passed:number[]};debt?:{amount:number;creditor:number|null};travel?:number[]};
+export type Action={type:'roll';dice:number[]}|{type:'move';piece:number}|{type:'buy';accept:boolean}|{type:'ack';keep?:boolean}|{type:'access';tile:number}|{type:'jail';method:'pay'|'card'}|{type:'asset';tile:number;operation:'build'|'sellBuilding'|'sell'|'mortgage'|'redeem'}|{type:'bid';amount:number}|{type:'trade';tile:number;to:number;price:number;accept:boolean}|{type:'bankrupt'}|{type:'redeemCard';deck:import('./cards').Deck};
 export type Point={x:number;y:number};
 export const colors:Record<Color,string>={red:'#de5144',blue:'#3c8fd7',green:'#35a968',gold:'#efbc36'};
