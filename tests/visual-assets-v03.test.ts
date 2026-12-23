@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {propertyTiles} from '../packages/games/boards';
+import {propertyPhoto,specialPhoto} from '../packages/engines/property-art';
+import {boardDetail} from '../packages/engines/world-detail';
+import {makeDie,pipPattern} from '../packages/engines/model-controls';
+test('each location receives unique atlas cell, 20 per theme',()=>{for(const theme of ['indonesia','world','metro'] as const){const tiles=propertyTiles(theme);const refs=tiles.map((_,i)=>propertyPhoto(theme,i)).filter(p=>p!==null);assert.equal(tiles.length,40);assert.equal(refs.length,20);assert.equal(new Set(refs.map(p=>p.index)).size,20);assert.ok(refs.every(p=>existsSync('assets'+p.url)));}});
+test('special facilities use photographic atlas',()=>{for(const k of ['Bandara','Stasiun','Pelabuhan','Terminal','Listrik','Air','Telekomunikasi','Penjara','MULAI','Hanya Lewat','Akses Bebas','Pajak','hospital']){const p=specialPhoto(k);assert.ok(p);assert.ok(existsSync('assets'+p.url))}});
+test('dice model has all six faces and 21 pips',()=>{assert.deepEqual(Object.values(pipPattern).map(p=>p.length),[1,2,3,4,5,6]);assert.equal(makeDie().children.length,22)});
+test('themed environmental geometry differs',()=>{const sizes=['royal','classic-ludo','galactic','jungle','dragon','world','metro'].map(t=>{const g=boardDetail(t as Parameters<typeof boardDetail>[0],t==='royal'?15:10);let n=0;g.traverse(o=>{if(o.type==='Mesh')n++});return n});assert.ok(sizes.every(n=>n>0));assert.ok(new Set(sizes).size>=5)});
+test('style replacement contains no forbidden important declarations',()=>{assert.ok(!readFileSync('apps/web/src/style.css','utf8').includes('!important'))});
