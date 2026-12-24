@@ -1,0 +1,12 @@
+// Fixed QR Model 2 version 6, error correction L, mask 0, byte encoding (up to 134 UTF-8 bytes).
+export function roomQR(value:string):boolean[][]{
+ const bytes=new TextEncoder().encode(value);if(bytes.length>134)throw new Error('Link terlalu panjang');const bits:number[]=[];const add=(n:number,count:number)=>{for(let b=count-1;b>=0;b--)bits.push((n>>b)&1)};add(4,4);add(bytes.length,8);for(const b of bytes)add(b,8);add(0,Math.min(4,1088-bits.length));while(bits.length%8)bits.push(0);const data:number[]=[];for(let i=0;i<bits.length;i+=8)data.push(bits.slice(i,i+8).reduce((a,b)=>a*2+b,0));while(data.length<136)data.push((data.length-Math.ceil(bits.length/8))%2?0x11:0xec);
+ const mul=(a:number,b:number)=>{let r=0;while(b){if(b&1)r^=a;b>>=1;a<<=1;if(a&256)a^=0x11d}return r};let gen=[1],a=1;for(let i=0;i<18;i++){const n=Array(gen.length+1).fill(0);gen.forEach((v,j)=>{n[j]^=v;n[j+1]^=mul(v,a)});gen=n;a=mul(a,2)}const ecc=(d:number[])=>{const work=[...d,...Array(18).fill(0)];for(let i=0;i<d.length;i++){const x=work[i];for(let j=0;j<gen.length;j++)work[i+j]^=mul(gen[j],x)}return work.slice(d.length)};const blocks=[data.slice(0,68),data.slice(68)],parity=blocks.map(ecc),stream:number[]=[];for(let i=0;i<68;i++)for(const b of blocks)stream.push(b[i]);for(let i=0;i<18;i++)for(const b of parity)stream.push(b[i]);const code=stream.flatMap(b=>Array.from({length:8},(_,i)=>(b>>(7-i))&1));
+ const n=41,m=Array.from({length:n},()=>Array<boolean>(n).fill(false)),reserved=Array.from({length:n},()=>Array<boolean>(n).fill(false));const put=(x:number,y:number,v:boolean)=>{if(x>=0&&x<n&&y>=0&&y<n){m[y][x]=v;reserved[y][x]=true}};
+ for(const [cx,cy] of [[3,3],[n-4,3],[3,n-4]])for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const d=Math.max(Math.abs(x),Math.abs(y));put(cx+x,cy+y,d!==2&&d!==4)}
+ for(let i=8;i<n-8;i++){put(i,6,i%2===0);put(6,i,i%2===0)}
+ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)put(34+x,34+y,Math.max(Math.abs(x),Math.abs(y))!==1);
+ const format=0x77c4,bit=(i:number)=>((format>>i)&1)!==0;
+ for(let i=0;i<=5;i++)put(8,i,bit(i));put(8,7,bit(6));put(8,8,bit(7));put(7,8,bit(8));for(let i=9;i<15;i++)put(14-i,8,bit(i));for(let i=0;i<8;i++)put(n-1-i,8,bit(i));for(let i=8;i<15;i++)put(8,n-15+i,bit(i));put(8,n-8,true);
+ let k=0;for(let right=n-1;right>=1;right-=2){if(right===6)right=5;for(let v=0;v<n;v++){let y=((right+1)&2)===0?n-1-v:v;for(let j=0;j<2;j++){const x=right-j;if(!reserved[y][x])m[y][x]=Boolean(code[k++]??0)!==((x+y)%2===0)}}}return m
+}
