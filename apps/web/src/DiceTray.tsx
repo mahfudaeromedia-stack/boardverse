@@ -2,6 +2,7 @@ import React,{useEffect,useRef} from 'react';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {TrayPhysics,TRAY_X,TRAY_Z,DIE_HALF} from '../../../packages/engines/dice-tray';
+import {replayPose,type RollReplay} from '../../../packages/engines/physical-roll';
 import {faceNormals,pipPattern,makeDie} from '../../../packages/engines/model-controls';
 import {themeOf} from '../../../packages/engines/themes';
 import type {ThemeId} from '../../../packages/game-core/types';
@@ -57,13 +58,18 @@ function webGLTray(canvas:HTMLCanvasElement,count:number,theme:ThemeId){
  const meshes=Array.from({length:count},()=>{const die=makeDie(DIE_HALF*2);die.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true}});scene.add(die);return die});
  return {paint:(engine:TrayPhysics)=>{meshes.forEach((m,i)=>{m.position.copy(engine.bodies[i].p);m.quaternion.copy(engine.bodies[i].q)});renderer.render(scene,camera)},dispose:()=>{const materials=new Set<T.Material>();scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)}});for(const m of materials){if(m instanceof T.MeshStandardMaterial)m.bumpMap?.dispose();m.dispose()}renderer.dispose();renderer.forceContextLoss()}};
 }
-export function DiceTray({theme,count,stage,values=[],power=0,serial=0}:{theme:ThemeId;count:number;stage:DiceStage;values?:number[];power?:number;serial?:number}){
- const ref=useRef<HTMLCanvasElement>(null),gl=useRef<HTMLCanvasElement>(null),current=useRef({stage,values,power,serial,theme});current.current={stage,values,power,serial,theme};
- useEffect(()=>{const canvas=ref.current,gpu=gl.current;if(!canvas||!gpu)return;let renderer:ReturnType<typeof webGLTray>|null=null;try{renderer=webGLTray(gpu,count,theme)}catch{}const fallback=()=>{const old=renderer;renderer=null;old?.dispose();gpu.hidden=true;canvas.hidden=false;paintDiceTray(canvas,engine,theme)};const contextLost=(e:Event)=>{e.preventDefault();fallback()};gpu.addEventListener('webglcontextlost',contextLost);gpu.hidden=!renderer;canvas.hidden=!!renderer;const engine=new TrayPhysics(count);let raf=0,last=0,prev:DiceStage='idle',previousSerial=-1,shakeAt=0,acc=0;const frame=(now:number)=>{const c=current.current,dt=last?Math.min(.05,(now-last)/1000):0;last=now;const changed=c.stage!==prev||c.serial!==previousSerial;
- if(changed){if(c.stage==='rolling')engine.launch();else if(c.stage==='result'||c.stage==='idle')engine.settle(c.values);else if(c.stage==='shaking')engine.shake(Math.max(.5,c.power));prev=c.stage;previousSerial=c.serial;acc=0}
- if(c.stage==='shaking'&&now-shakeAt>170){engine.shake(Math.max(.35,c.power));shakeAt=now}
- if(c.stage==='shaking'||c.stage==='rolling'){acc+=dt;while(acc>=1/120){if(c.stage==='shaking')engine.step(1/120);else engine.roll(1/120,c.values);acc-=1/120}}
- if(changed||c.stage==='shaking'||c.stage==='rolling'){if(renderer){try{renderer.paint(engine)}catch{fallback()}}else paintDiceTray(canvas,engine,c.theme)}
+export function DiceTray({theme,count,stage,values=[],power=0,serial=0,replay,onLanded}:{theme:ThemeId;count:number;stage:DiceStage;values?:number[];power?:number;serial?:number;replay?:RollReplay|null;onLanded?:(serial:number)=>void}){
+ const ref=useRef<HTMLCanvasElement>(null),gl=useRef<HTMLCanvasElement>(null),current=useRef({stage,values,power,serial,theme,replay,onLanded});current.current={stage,values,power,serial,theme,replay,onLanded};
+ useEffect(()=>{const canvas=ref.current,gpu=gl.current;if(!canvas||!gpu)return;let renderer:ReturnType<typeof webGLTray>|null=null;try{renderer=webGLTray(gpu,count,theme)}catch{}const fallback=()=>{const old=renderer;renderer=null;old?.dispose();gpu.hidden=true;canvas.hidden=false;paintDiceTray(canvas,engine,theme)};const contextLost=(e:Event)=>{e.preventDefault();fallback()};gpu.addEventListener('webglcontextlost',contextLost);gpu.hidden=!renderer;canvas.hidden=!!renderer;const engine=new TrayPhysics(count);let raf=0,last=0,prev:DiceStage='idle',previousSerial=-1,shakeAt=0,acc=0,played=-1,elapsed=0,landed=false,blend:{p:T.Vector3;q:T.Quaternion}[]=[];const frame=(now:number)=>{const c=current.current,dt=last?Math.min(.04,(now-last)/1000):0;last=now;const changed=c.stage!==prev||c.serial!==previousSerial;
+ if(changed){if(c.stage==='idle')engine.settle(c.values);else if(c.stage==='shaking')engine.shake(Math.max(.5,c.power));else if(c.stage==='result'&&!c.replay)engine.settle(c.values);prev=c.stage;previousSerial=c.serial;acc=0}
+ const replaying=!!c.replay&&(c.stage==='rolling'||c.stage==='result');
+ let paint=changed;
+ if(replaying){if(played!==c.serial){played=c.serial;elapsed=c.stage==='result'?c.replay!.durationMs:-150;landed=false;blend=engine.bodies.map(b=>({p:b.p.clone(),q:b.q.clone()}))}
+  if(!landed){if(!document.hidden)elapsed+=dt*1000;replayPose(c.replay!,Math.max(0,elapsed),engine.bodies);
+   if(elapsed<0){const t=Math.max(0,Math.min(1,(elapsed+150)/150));engine.bodies.forEach((b,i)=>{b.p.lerpVectors(blend[i].p,b.p,t);b.q.copy(blend[i].q.clone().slerp(b.q,t))})}
+   if(elapsed>=c.replay!.durationMs){landed=true;c.onLanded?.(c.serial)}paint=true}
+ }else if(c.stage==='shaking'||c.stage==='rolling'){if(now-shakeAt>170){engine.shake(Math.max(.35,c.power));shakeAt=now}acc+=dt;while(acc>=1/120){engine.step(1/120);acc-=1/120}paint=true}
+ if(paint){if(renderer){try{renderer.paint(engine)}catch{fallback()}}else paintDiceTray(canvas,engine,c.theme)}
  raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame);return()=>{cancelAnimationFrame(raf);gpu.removeEventListener('webglcontextlost',contextLost);renderer?.dispose()}},[count,theme]);
  const label=stage==='result'?'Hasil dadu '+values.join(' dan '):stage==='rolling'?'Dadu sedang dilempar':stage==='shaking'?'Dadu sedang dikocok':'Arena dadu siap';
  return <div className="tray-render" role="img" aria-label={label}><canvas ref={gl} hidden className="physical-dice-tray" width={720} height={500} aria-hidden="true"/><canvas ref={ref} className="physical-dice-tray" width={720} height={500} aria-hidden="true"/></div>;

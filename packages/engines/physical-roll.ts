@@ -1,0 +1,46 @@
+import * as T from 'three';
+import {faceNormals} from './model-controls';
+import {DIE_HALF,TRAY_X,TRAY_Z,faceUp,type DieBody} from './dice-tray';
+import type RAPIER from '@dimforge/rapier3d-compat';
+export type RollReplay={frames:number[][];stepMs:number;durationMs:number};
+export type RollImpulse={power?:number;direction?:[number,number]};
+let engine:Promise<typeof RAPIER>|undefined;
+export function preparePhysics(){return engine??=(import('@dimforge/rapier3d-compat').then(async m=>{const r=m.default;await r.init();return r}).catch(e=>{engine=undefined;throw e}))}
+export function seededRandom(seed:number){return ()=>{seed=(seed+0x6D2B79F5)|0;let x=Math.imul(seed^seed>>>15,1|seed);x^=x+Math.imul(x^x>>>7,61|x);return ((x^x>>>14)>>>0)/4294967296}}
+function secureRandom(){return seededRandom(crypto.getRandomValues(new Uint32Array(1))[0])}
+function uniformQuaternion(r:()=>number){const u=r(),a=r()*2*Math.PI,b=r()*2*Math.PI;return {x:Math.sqrt(1-u)*Math.sin(a),y:Math.sqrt(1-u)*Math.cos(a),z:Math.sqrt(u)*Math.sin(b),w:Math.sqrt(u)*Math.cos(b)}}
+const round=(x:number)=>Math.round(x*10000)/10000||0;
+const length=(v:{x:number;y:number;z:number})=>Math.hypot(v.x,v.y,v.z);
+function top(q:{x:number;y:number;z:number;w:number}){const rotation=new T.Quaternion(q.x,q.y,q.z,q.w);const value=faceUp(rotation);return {value,flatness:faceNormals[value].clone().applyQuaternion(rotation).y}}
+/** Host calculates one fixed-step rigid-body trajectory. No target face, no corrective rotation. */
+export async function physicalRoll(count:1|2,impulse:RollImpulse={},rng=secureRandom(),record=true){
+ const R=await preparePhysics(),world=new R.World({x:0,y:-19,z:0});world.timestep=1/120;
+ const material=(x:number,y:number,z:number)=>R.ColliderDesc.cuboid(x,y,z).setFriction(.55).setRestitution(.32);
+ const fixed=(x:number,y:number,z:number,hx:number,hy:number,hz:number)=>world.createCollider(material(hx,hy,hz).setTranslation(x,y,z));
+ fixed(0,-.3,0,TRAY_X+.2,.3,TRAY_Z+.2);
+ for(const s of [-1,1]){fixed(s*(TRAY_X+.15),3,0,.15,3,TRAY_Z+.3);fixed(0,3,s*(TRAY_Z+.15),TRAY_X+.3,3,.15)}
+ const power=Math.max(0,Math.min(1,Number.isFinite(impulse.power)?impulse.power!:.55));
+ const velocity=()=>{const angle=rng()*Math.PI*2,speed=3.1+power*2+rng()*1.5;const dir=impulse.direction??[0,0];return {x:Math.cos(angle)*speed+T.MathUtils.clamp(dir[0],-1,1)*power,y:2.1+power*1.6+rng(),z:Math.sin(angle)*speed+T.MathUtils.clamp(dir[1],-1,1)*power}};
+ const spin=()=>{const theta=rng()*Math.PI*2,z=2*rng()-1,k=Math.sqrt(1-z*z),speed=9+power*9+rng()*6;return {x:k*Math.cos(theta)*speed,y:z*speed,z:k*Math.sin(theta)*speed}};
+ const frames:number[][]=[];const bodies=[] as RAPIER.RigidBody[];
+ try{
+ for(let i=0;i<count;i++){const v=velocity();const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(count===1?0:(i===0?-1.12:1.12),1.1,0).setRotation(uniformQuaternion(rng)).setLinvel(v.x,v.y,v.z).setAngvel(spin()).setLinearDamping(.22).setAngularDamping(.36).setCcdEnabled(true).setCanSleep(true));world.createCollider(material(DIE_HALF,DIE_HALF,DIE_HALF).setDensity(1),body);bodies.push(body)}
+ const sample=()=>frames.push(bodies.flatMap(b=>{const p=b.translation(),q=b.rotation();return [p.x,p.y,p.z,q.x,q.y,q.z,q.w].map(round)}));
+ if(record)sample();let stable=0,attempt=0;
+ for(let tick=1;tick<=1440;tick++){
+ world.step();if(record&&tick%4===0)sample();
+ const settled=bodies.every(b=>length(b.linvel())<.11&&length(b.angvel())<.13&&top(b.rotation()).flatness>.985&&Math.abs(b.translation().y-DIE_HALF)<.055);
+ stable=settled?stable+1:0;
+ if(stable>=24&&tick%4===0){const values=bodies.map(b=>top(b.rotation()).value);return {values,replay:{frames,stepMs:1000/30,durationMs:tick*1000/120} as RollReplay,attempts:attempt}}
+ // Cocked or wedged dice are physically rethrown, never assigned a face.
+ if(tick%480===0&&attempt<2){attempt++;for(const b of bodies){const v=velocity();b.setLinvel({...v,y:3.8},true);b.setAngvel(spin(),true)}stable=0}
+ }
+ throw Error('Dadu belum mendarat rata. Silakan lempar kembali.');
+ }finally{world.free()}
+}
+/** Replay interpolates actual sampled poses, including the unchanged final orientation. */
+export function replayPose(replay:RollReplay,elapsed:number,bodies:DieBody[]){
+ const index=Math.max(0,Math.min(replay.frames.length-1,elapsed/replay.stepMs)),i=Math.floor(index),j=Math.min(i+1,replay.frames.length-1),u=index-i;
+ const a=replay.frames[i],b=replay.frames[j];if(!a||!b)return;
+ bodies.forEach((body,k)=>{const n=k*7;body.p.set(a[n],a[n+1],a[n+2]).lerp(new T.Vector3(b[n],b[n+1],b[n+2]),u);body.q.set(a[n+3],a[n+4],a[n+5],a[n+6]).normalize().slerp(new T.Quaternion(b[n+3],b[n+4],b[n+5],b[n+6]).normalize(),u)});
+}
