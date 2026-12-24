@@ -1,3 +1,4 @@
+import {startingWallet} from './wallet';
 import {initProperty,propertyAction} from './property';
 import {type Action,type Config,type State,type Player,type Color} from './types';
 import {ladders,snakes,safe,propertyTiles,playerSeat} from '../games/boards';
@@ -7,6 +8,7 @@ export function createGame(config:Config):State{
  if(!Number.isInteger(config.players)||config.players<2||config.players>max)throw new Error('Invalid player count');
  const names=['Anda','Raka','Maya','Bima','Sari','Leo'];
  const players:Player[]=Array.from({length:config.players},(_,id)=>({id,name:config.mode==='local'?'Pemain '+(id+1):names[id],color:palette[id%4],bot:config.mode==='ai'&&id>0,pieces:config.game==='ludo'?[-1,-1,-1,-1]:[0],cash:config.game==='property'?1500:2400,cycles:0}));
+ if(config.game==='property'){config={...config,layoutVersion:2};const used=new Set<number>();for(const p of players){const profile=config.profiles?.[p.id];p.name=profile?.name.trim().slice(0,25)||p.name;p.token=profile&&Number.isInteger(profile.token)&&profile.token>=0&&profile.token<=5?profile.token:p.id as import('./types').TokenId;let color=profile?.color??p.id;if(!Number.isInteger(color)||color<0||color>5||used.has(color))color=[0,1,2,3,4,5].find(c=>!used.has(c))!;used.add(color);p.paletteIndex=color;p.wallet=startingWallet()}}
  const s:State={version:1,config,players,active:0,phase:'roll',dice:[],extra:false,sixes:0,owners:{},pending:null,winner:null,log:['Permainan dimulai'],turn:1};return config.game==='property'?initProperty(s):s;
 }
 export const sum=(a:number[])=>a.reduce((s,n)=>s+n,0);

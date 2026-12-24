@@ -7,7 +7,7 @@ import {themeOf} from './themes';
 import {legalMoves} from '../game-core/engine';
 export const seatColors=['#d74d40','#3e90d6','#42a769','#e9b637'];
 export const districtColors=['#368999','#c45b69','#daaa39','#5c9b75'];
-export const playerColor=(s:State,id:number)=>s.config.game==='ludo'?seatColors[playerSeat(s.players.length,id)]:[...seatColors,'#9a68ce','#e38036'][id];
+export const playerColor=(s:State,id:number)=>s.config.game==='ludo'?seatColors[playerSeat(s.players.length,id)]:[...seatColors,'#9a68ce','#e38036'][s.players[id]?.paletteIndex??id];
 export type Motion={player:number;piece:number;x:number;y:number;lift?:number};
 export function piecePositions(s:State,motion?:Motion){return s.players.flatMap(p=>p.pieces.map((v,i)=>{const pos=s.config.game==='ludo'?ludoPoint(playerSeat(s.players.length,p.id),v,i):s.config.game==='snakes'?square(v):propertyPoint(v);return {...(motion?.player===p.id&&motion.piece===i?motion:pos),player:p.id,piece:i,color:playerColor(s,p.id)}}))}
 export function snakeCurve(a:Point,b:Point):Point[]{const pts:Point[]=[];const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);for(let i=0;i<=50;i++){const t=i/50;const wave=Math.sin(t*Math.PI*(len>4?4.6:3.2))*Math.sin(t*Math.PI)*Math.min(.48,len*.15);pts.push({x:a.x+t*dx-dy/len*wave,y:a.y+t*dy+dx/len*wave})}return pts}
@@ -56,8 +56,8 @@ export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=tru
    }else{const dark=['fund','chance','jail'].includes(tile.kind),ink=dark?'#fff':'#263d38';
     const full=['fund','chance'].includes(tile.kind);
     if(full){const words=tile.kind==='fund'?['DANA','UMUM']:['KESEM','PATAN'];label(c,tile.kind==='chance'?'?':'✦',w/2,.43,.43,'#f9df9a','700');words.forEach((word,j)=>{c.font='700 .20px Barlow, Arial, sans-serif';c.fillStyle='white';c.textAlign='center';c.fillText(word,w/2,.94+j*.24,w-.07)})}
-    else {const painted=paintSpecial(c,tile.name,.045,.06,w-.09,h*.56);if(!painted){label(c,tile.kind==='tax'?'%':tile.kind==='start'?'➜':'',w/2,h*.30,.40,ink)}
-      const words=tile.name.split(' ');words.forEach((word,j)=>{c.font='700 .22px Barlow, Arial, sans-serif';c.fillStyle=ink;c.textAlign='center';c.fillText(word,w/2,h*.71+j*.23,w-.07)});if(tile.price) {c.font='700 .18px Barlow, Arial, sans-serif';c.fillStyle=ink;c.fillText(money(s.config.theme,tile.price),w/2,h*.92,w-.08)}}
+    else {const painted=paintSpecial(c,tile.name,.045,.06,w-.09,h*(tile.kind==='tax'?.5:.56));if(!painted){label(c,tile.kind==='tax'?'%':tile.kind==='start'?'➜':'',w/2,h*.30,.40,ink)}
+      const words=tile.name.split(' ');words.forEach((word,j)=>{c.font='700 .22px Barlow, Arial, sans-serif';c.fillStyle=ink;c.textAlign='center';c.fillText(word,w/2,h*(tile.kind==='tax'?.66:.71)+j*(tile.kind==='tax'?.15:.23),w-.07)});if(tile.price) {c.font='700 .18px Barlow, Arial, sans-serif';c.fillStyle=ink;c.fillText(money(s.config.theme,tile.price),w/2,h*(tile.kind==='tax'?.95:.92),w-.08)}}
    }
    c.restore()});
 
