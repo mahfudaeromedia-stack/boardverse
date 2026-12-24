@@ -30,7 +30,7 @@ export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=tru
   tri.forEach((a,i)=>{c.beginPath();a.forEach(([x,y],j)=>j?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=seatColors[i];c.fill()});
   label(c,s.config.theme==='galactic'?'✦':s.config.theme==='classic-ludo'?'●':'♛',7.5,7.5,1,'#fff4bd');
  }else if(s.config.game==='snakes'){
-  for(let i=1;i<=100;i++){const p=square(i);rect(c,p.x,p.y,1,1,i===100?'#ebd27c':(p.x+p.y)%2===0?t.tile:s.config.theme==='dragon'?'#91a69d':s.config.theme==='classic-snakes'?'#e2b9a5':'#a6c69c','#829470');}
+  for(let i=1;i<=100;i++){const p=square(i);rect(c,p.x,p.y,1,1,i===100?'#ebd27c':(p.x+p.y)%2===0?(s.config.theme==='dragon'?'#d7c9b7':t.tile):s.config.theme==='dragon'?'#9e9184':s.config.theme==='classic-snakes'?'#e2b9a5':'#a6c69c','#829470');}
   for(let i=1;i<=100;i++){const p=square(i);if(s.config.theme==='jungle'||s.config.theme==='dragon'){c.strokeStyle=s.config.theme==='jungle'?'#727b5140':'#f8e9aa40';c.lineWidth=.012;for(let j=0;j<5;j++){const a=((i*17+j*11)%71)/100,b=((i*23+j*29)%73)/100;c.beginPath();c.moveTo(p.x+a,p.y+b);c.lineTo(p.x+a+.12,p.y+b+.09);c.stroke()}}}
   if(paths){
    Object.entries(ladders).forEach(([a,b])=>{const x=square(+a),y=square(b),dx=y.x-x.x,dy=y.y-x.y,len=Math.hypot(dx,dy);const p={x:-dy/len*.12,y:dx/len*.12};c.strokeStyle='#754324';c.lineWidth=.1;c.lineCap='round';for(const k of [-1,1]){c.beginPath();c.moveTo(x.x+.5+p.x*k,x.y+.5+p.y*k);c.lineTo(y.x+.5+p.x*k,y.y+.5+p.y*k);c.stroke()}for(let i=0;i<=Math.floor(len*3);i++){let f=i/Math.floor(len*3);c.beginPath();c.moveTo(x.x+.5+dx*f-p.x,x.y+.5+dy*f-p.y);c.lineTo(x.x+.5+dx*f+p.x,x.y+.5+dy*f+p.y);c.stroke()}});
