@@ -1,6 +1,6 @@
 import {approvedSnakeCurve,approvedSnakes} from './jungle-layout';
 import {paintPropertyPhoto,paintSpecial,propertyArtRevision} from './property-art';
-import {indonesia,world} from '../games/map-data';
+import {paintCartography,paintDeckStack,paintDeckFootprint} from './property-center';
 import {type State,type Point} from '../game-core/types';
 import {boardSize,track,safe,ludoPoint,playerSeat,square,ladders,snakes,propertyPoint,propertyRect,propertyTiles,money} from '../games/boards';
 import {themeOf} from './themes';
@@ -23,9 +23,9 @@ function printText(c:CanvasRenderingContext2D,value:string,x:number,y:number,siz
 }
 function printWidth(c:CanvasRenderingContext2D,value:string,size:number){c.save();c.font='700 '+Math.round(size*200)+'px Barlow, Arial, sans-serif';const width=c.measureText(value).width/200;c.restore();return width}
 const staticBoards=new WeakMap<HTMLCanvasElement,{key:string;canvas:HTMLCanvasElement}>();
-export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=true,motion?:Motion){
+export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=true,motion?:Motion,physicalCenter=false){
  const n=boardSize(s.config.game),c=canvas.getContext('2d')!,t=themeOf(s.config.theme),pad=pieces&&s.config.game==='snakes'?3.0:0,scale=canvas.width/(n+pad); c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);c.setTransform(scale,0,0,scale,pad*scale/2,pad*scale/2);
- const key=JSON.stringify([s.config.game,s.config.theme,s.owners,s.buildings,canvas.width,canvas.height,paths,pieces,s.config.game==='property'&&propertyArtRevision()]);const cached=pieces?staticBoards.get(canvas):undefined;
+ const key=JSON.stringify([s.config.game,s.config.theme,s.owners,s.buildings,canvas.width,canvas.height,paths,pieces,physicalCenter,s.config.game==='property'&&propertyArtRevision()]);const cached=pieces?staticBoards.get(canvas):undefined;
  if(cached?.key===key){c.setTransform(1,0,0,1,0,0);c.drawImage(cached.canvas,0,0);c.setTransform(scale,0,0,scale,pad*scale/2,pad*scale/2)}else{
  c.fillStyle=t.tile;c.fillRect(0,0,n,n);
  if(s.config.game==='ludo'){
@@ -49,9 +49,14 @@ export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=tru
   if(pieces){rect(c,-1.45,8.45,1.28,1.55,'#dec08a','#79552b');label(c,'START',-.81,9.77,.21,'#513a20')}
  }else{
   c.fillStyle='#e9e1ca';c.fillRect(0,0,n,n);
-  const isId=s.config.theme==='indonesia',metro=s.config.theme==='metro';
-
-  if(!metro){c.fillStyle='#789e88';for(const ring of isId?indonesia:world){c.beginPath();ring.forEach(([x,y],j)=>{const X=isId?2+(x-94)/48*7:2+(x+180)/360*7,Y=isId?4.7-(y+2)*.16:3.25+(85-y)/180*3.3;j?c.lineTo(X,Y):c.moveTo(X,Y)});c.closePath();c.fill()}}else{
+  const metro=s.config.theme==='metro';
+  const linen=c.createLinearGradient?.(1.65,1.65,9.35,9.35);if(linen?.addColorStop){linen.addColorStop(0,'#f3ead4');linen.addColorStop(.55,'#e9dfc5');linen.addColorStop(1,'#dfd2b1');c.fillStyle=linen;c.fillRect(1.65,1.65,7.7,7.7)}
+  // An understated etched surface: tiny repeatable fibers, with a restrained perimeter inlay.
+  c.fillStyle='#7d77520c';for(let i=0;i<630;i++){const x=1.77+((i*131)%743)/100,y=1.77+((i*277)%743)/100;c.fillRect(x,y,.027,.007)}
+  c.strokeStyle='#8a957968';c.lineWidth=.015;c.beginPath();c.roundRect(1.83,1.83,7.34,7.34,.075);c.stroke();
+  c.strokeStyle='#b4a67a66';c.lineWidth=.009;c.beginPath();c.roundRect(1.92,1.92,7.16,7.16,.065);c.stroke();
+  if(!metro)paintCartography(c,s.config.theme);
+  else{
    // A printed urban plan: connected streets, landscaped public parks and varied building footprints.
    c.fillStyle='#c7cbbd';c.fillRect(2.12,3.23,6.76,3.02);c.fillStyle='#f7f1df';
    for(let i=0;i<=8;i++)c.fillRect(2.12+i*.84,3.23,.10,3.02);
@@ -63,7 +68,7 @@ export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=tru
    }
   }
   printText(c,'PROPERTY EMPIRE',5.5,2.38,.48,'#203e39',6.3);printText(c,t.name.toUpperCase(),5.5,2.85,.26,'#34574d',4);
-  c.fillStyle='#ad302f';c.fillRect(2.65,7.05,2.45,1.05);c.fillStyle='#218451';c.fillRect(5.9,7.05,2.45,1.05);printText(c,'DANA UMUM',3.875,7.40,.25,'white',2.2);printText(c,'KESEMPATAN',7.125,7.40,.25,'white',2.2);printText(c,'?',7.125,7.83,.37,'#f0d27a',1);printText(c,'✦',3.875,7.83,.37,'#f0d27a',1);
+  if(physicalCenter){paintDeckFootprint(c,3.875,7.66);paintDeckFootprint(c,7.125,7.66)}else{paintDeckStack(c,'fund',3.875,7.66);paintDeckStack(c,'chance',7.125,7.66)}
   propertyTiles(s.config.theme).forEach((tile,i)=>{const r=propertyRect(i),corner=i%10===0,w=corner?r.w:Math.min(r.w,r.h),h=corner?r.h:Math.max(r.w,r.h);c.save();c.translate(r.x+r.w/2,r.y+r.h/2);c.rotate(r.angle);c.translate(-w/2,-h/2);const color=tile.kind==='fund'?'#ac292e':tile.kind==='chance'?'#167a49':tile.kind==='jail'?'#35434a':'#fbf8ef';
    c.fillStyle=color;c.fillRect(0,0,w,h);
    // Full-bleed art with one shared surface, compact typography and a hairline only between cells.
