@@ -1,5 +1,6 @@
 // @ts-nocheck — directly lifted from the approved interactive Forest visual.
 import * as T from 'three';
+import {printShadow} from './board-lighting';
 import {square} from '../games/boards';
 import {material,beam,cyl,put,ball,rod,stone,tree,batchStatic,rnd,resetGeometry} from './approved-jungle-geometry';
 import {approvedSnakes as SNAKES,approvedLadders as LADDERS,approvedSnakeCurve} from './jungle-layout';
@@ -10,7 +11,7 @@ export function buildApprovedJungle(renderer,players=4){
  const point=(n)=>{if(n===0)return new T.Vector3(-7.08,.04,5.28);let row=Math.floor((n-1)/10),c=(n-1)%10,x=row%2?9-c:c;return new T.Vector3((x+.5)*step-W/2,.055,(9-row+.5)*step-W/2)};
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function makeBoard(){
- const c=canvas(2000,2000),ctx=c.getContext('2d'),s=200, palette=['#e7ddbe','#a8b99b'];let seed=124;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+ const c=canvas(2000,2000),ctx=c.getContext('2d'),s=200, palette=['#f1e6c8','#8eae78'];let seed=124;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
  for(let n=1;n<=100;n++){let p=point(n),x=Math.floor((p.x+6)/step)*s,z=Math.floor((p.z+6)/step)*s,row=Math.floor((n-1)/10),col=Math.floor(x/s);ctx.fillStyle=n===100?'#d1dbac':n===1?'#d8cf9d':palette[(row+col)%2];ctx.fillRect(x,z,s,s);for(let i=0;i<82;i++){let v=rand();ctx.fillStyle=v<.5?'rgba(44,61,39,.045)':'rgba(255,249,219,.16)';let r=rand()*2.2+1;ctx.fillRect(x+rand()*s,z+rand()*s,r*2,r)}ctx.strokeStyle='#475c44';ctx.lineWidth=3.2;ctx.strokeRect(x+1.5,z+1.5,s-3,s-3);ctx.strokeStyle='rgba(255,255,230,.35)';ctx.lineWidth=2;ctx.strokeRect(x+4,z+4,s-8,s-8);
  // Shift a label only when its normal corner would be obscured by a route.
  const candidates=[[.065,.05],[.61,.05],[.065,.69],[.61,.69]],labelW=n===100?.43:n<10?.20:.30;
@@ -22,7 +23,7 @@ function makeBoard(){
 
  if(n===1||n===100){ctx.font='800 26px system-ui';ctx.textAlign='center';ctx.fillStyle='#304a2d';ctx.fillText(n===1?'START':'FINISH',x+100,z+135)}
  }
- const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();const surface=new T.Mesh(new T.PlaneGeometry(W,W),new T.MeshBasicMaterial({map:t,toneMapped:false,fog:false}));surface.rotation.x=-Math.PI/2;put(board,surface,0,.023,0);
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();const surface=new T.Mesh(new T.PlaneGeometry(W,W),new T.MeshBasicMaterial({map:t,toneMapped:false,fog:false}));surface.rotation.x=-Math.PI/2;put(board,surface,0,.023,0);surface.castShadow=false;surface.receiveShadow=false;board.add(printShadow(W,.023));
  put(board,beam(W+.35,.38,W+.35,'#5a4e36'),0,-.19,0);
  const frame=new T.Group();for(let sign of [-1,1]){put(frame,beam(W+.55,.22,.26,'#827050'),0,.025,sign*6.23);put(frame,beam(.26,.22,W+.12,'#827050'),sign*6.23,.025,0);for(let i=0;i<12;i++){const d=-5.75+i*1.045;put(frame,beam(.075,.045,.24,'#4f5944'),d,.15,sign*6.23);put(frame,beam(.24,.045,.075,'#4f5944'),sign*6.23,.15,d)}}
  for(let i=0;i<8;i++){let a=(i%4)*3.5-5.25;ball(frame,.07,'#355b42',a,.18,i<4?6.23:-6.23,1,.75,1)}

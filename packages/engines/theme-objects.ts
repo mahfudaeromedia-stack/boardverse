@@ -11,10 +11,10 @@ function curved(g:T.Group,points:T.Vector3[],radius:number,m:T.Material,name='')
 /** Distinct dragon geometry follows the same authoritative snake centerline and endpoints. */
 export function dragonRoute(curve:T.CatmullRomCurve3,index:number){
  const g=new T.Group();g.name='Dragon route '+index;
- const palette=[['#9c3c31','#f3ac56'],['#38796b','#dfbf70'],['#824b9b','#f3b98b'],['#9e6c26','#e6d687']];
+ const palette=[['#a82e24','#e48339'],['#147452','#d8b85c'],['#693aa3','#e7ab78'],['#a66d12','#e4be56']];
  const [color,crest]=palette[index%palette.length],skin=material(color,.12,.48),horn=material('#e8d6ad',.05),fin=material(crest,.1),dark=material('#33231e'),eye=material('#f9d469'),teeth=material('#f5eedc');
- const segments=90,radial=12,geo=new T.TubeGeometry(curve,segments,.173,radial,false),pos=geo.attributes.position,colors:number[]=[];
- for(let i=0;i<=segments;i++){const t=i/segments,c=curve.getPointAt(t),width=(1+.16*Math.sin(t*Math.PI*2))*(1-.92*t*t);for(let k=0;k<=radial;k++){const j=i*(radial+1)+k,v=new T.Vector3().fromBufferAttribute(pos,j).sub(c).multiplyScalar(width);v.y*=.8;pos.setXYZ(j,c.x+v.x,c.y+v.y,c.z+v.z);const shade=new T.Color(color);if(Math.cos(i*.75+k*.9)>.35)shade.multiplyScalar(.58);else shade.lerp(new T.Color(crest),.17);colors.push(shade.r,shade.g,shade.b)}}
+ const segments=120,radial=16,geo=new T.TubeGeometry(curve,segments,.173,radial,false),pos=geo.attributes.position,colors:number[]=[];
+ for(let i=0;i<=segments;i++){const t=i/segments,c=curve.getPointAt(t),width=(1+.16*Math.sin(t*Math.PI*2))*(1-.92*t*t);for(let k=0;k<=radial;k++){const j=i*(radial+1)+k,v=new T.Vector3().fromBufferAttribute(pos,j).sub(c).multiplyScalar(width);v.y*=.8;pos.setXYZ(j,c.x+v.x,c.y+v.y,c.z+v.z);const shade=new T.Color(color);if(Math.cos(i*.65+Math.sin(k/radial*Math.PI*2)*1.7)>.38)shade.multiplyScalar(.48);else shade.lerp(new T.Color(crest),.09);shade.multiplyScalar(.87+.13*Math.cos(i*Math.PI*.5+k*Math.PI*.5)**2);colors.push(shade.r,shade.g,shade.b)}}
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();mesh(g,geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.52,metalness:.08}),0,0,0,'Scaled serpentine body');
  // Head points back toward the beginning of the route, with angular jaw, antlers, beard and claws.
  const h=new T.Group(),tangent=curve.getTangentAt(0);h.position.copy(curve.getPointAt(0));h.rotation.y=Math.atan2(-tangent.x,-tangent.z);g.add(h);
