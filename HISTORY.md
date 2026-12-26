@@ -232,3 +232,11 @@ Extract ZIP at repository root on top of **v0.3.0** (preserve other files). No d
 - Monopoly Basic now offers a one-house purchase only when a player lands again on their own property. Players can end a property match early and view rankings calculated from cash and owned property/building value.
 - Updated the motion room cue relay to carry level and 2-, 4-, or 6-beat hold data to phone controllers.
 - Added regression coverage for Basic property development timing, early-finish rankings, and motion levels.
+
+## v0.6.3 — Traditional Stage UI & Reliable Motion Phone Relay (26 December 2026)
+
+- Reworked Modern mode around the existing family board world artwork, wood and parchment treatments, readable family-game typography, and three clearer Indonesian game names: Pesta Irama, Tebas Bintang, and Orkes Angklung.
+- Replaced the WebSocket-only phone path with an authenticated HTTP polling fallback using the same room/token approach as the working traditional phone controller. A refused or interrupted WebSocket now falls back automatically; the phone can also connect using a six-digit stage code if QR scanning is unavailable.
+- Added a copy-link action and visible connection state to the pairing screen.
+- Added a direct Home button to the traditional lobby and changed the in-game back action to return to Home.
+- Added an integration test for the HTTP motion relay alongside the existing WebSocket test.

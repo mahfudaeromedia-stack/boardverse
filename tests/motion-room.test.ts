@@ -23,9 +23,15 @@ test('motion QR room joins over WebSocket and relays only direction input to its
   controller.send(JSON.stringify({type:'motion',seq:7,x:1,y:0,z:0,speed:.8,direction:'right',slash:true}));
   const event=await motion;assert.equal(event.direction,'right');assert.equal(event.seq,7);assert.equal(event.x,1);assert.equal(event.slash,true);
   const cue=waitForMessage(controller,v=>v.type==='cue');host.send(JSON.stringify({type:'cue',mode:'saber',level:4,direction:'left',holdBeats:6,instrument:'Kendang',beat:14}));
-  const cueEvent=await cue;assert.deepEqual(cueEvent,{type:'cue',mode:'saber',level:4,direction:'left',holdBeats:6,instrument:'Kendang',beat:14});
+  const cueEvent=await cue;assert.deepEqual(cueEvent,{type:'cue',mode:'saber',level:4,direction:'left',holdBeats:6,instrument:'Kendang',beat:14,id:2});
   const badCue=waitForMessage(controller,v=>v.type==='cue');host.send(JSON.stringify({type:'cue',mode:'invalid',direction:'bad',holdBeats:20,instrument:'x'.repeat(100),beat:9999}));
   const bounded=await badCue;assert.equal(bounded.mode,'rhythm');assert.equal(bounded.direction,'up');assert.equal(bounded.holdBeats,0);assert.equal(bounded.instrument.length,40);assert.equal(bounded.beat,1000);
   const closed=await post<{ok:boolean}>('close',{...room,role:'host'});assert.equal(closed.ok,true);
  }finally{host?.close();controller?.close();await new Promise<void>(resolve=>server.close(()=>resolve()))}
+});
+
+test('motion phone and host have an authenticated HTTP relay fallback when WebSocket is unavailable',async()=>{
+ const rooms=new MotionRooms(),api=rooms.middleware(),server=http.createServer((req,res)=>api(req,res,()=>{res.writeHead(404);res.end()}));await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));const address=server.address();assert.ok(address&&typeof address!=='string');const origin='http://127.0.0.1:'+address.port;
+ const post=async<T,>(route:string,body:unknown)=>{const response=await fetch(origin+'/api/boardverse/motion/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,200);return await response.json() as T};
+ try{const host=await post<{code:string;token:string}>('create',{}),controller=await post<{code:string;token:string}>('join',{code:host.code});const sent=await post<{ok:boolean}>('motion',{...controller,role:'controller',type:'motion',seq:3,direction:'up',x:0,y:1,speed:.8,slash:false});assert.equal(sent.ok,true);const hostPoll=await post<{online:number;events:Array<any>}>('poll',{...host,role:'host',after:0});assert.equal(hostPoll.online,1);assert.equal(hostPoll.events[0].direction,'up');await post('cue',{...host,role:'host',type:'cue',mode:'saber',level:2,direction:'left',holdBeats:2});const phonePoll=await post<{events:Array<any>}>('poll',{...controller,role:'controller',after:1});assert.equal(phonePoll.events[0].type,'cue');assert.equal(phonePoll.events[0].holdBeats,2);assert.equal((await post<{events:Array<any>}>('poll',{...controller,role:'controller',after:1})).events.length,1)}finally{await new Promise<void>(resolve=>server.close(()=>resolve()))}
 });
