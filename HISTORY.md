@@ -222,3 +222,13 @@ Extract ZIP at repository root on top of **v0.3.0** (preserve other files). No d
 - Dependencies: `@mediapipe/tasks-vision@1.4.0` is loaded lazily when camera play is selected. Hand tracking requires camera permission, HTTPS (or localhost), and internet access to load the MediaPipe WASM and hand model on first use. The camera stream is not sent to the phone or game server.
 - QA: `npm test` passes 94/94; TypeScript and Vite production build pass. Existing Vite large-chunk advisory remains (main JS 1.39 MB and Rapier 2.05 MB uncompressed). Actual physical-device sensor behavior, camera tracking in a live Codespace, and subjective music playback still need device review.
 - Apply only over v0.5.5 at repository root. Then run `git status`, `git pull --ff-only origin main`, `npm install`, `npm test`, `npm run build`, and `npm run dev`. Refresh both screens. Verify the two Home gates, all three games, camera permission flow, QR connection and disconnect, long-note hold, original music, and all three existing classic games.
+
+## v0.6.2 — Motion Controls, Level Library & Monopoly Finish (26 December 2026)
+
+- Replaced the camera model-ready status with actual tracked-hand presence, lowered the motion capture threshold, and made hand movement read from a short motion trail to improve gesture response.
+- Added four directional target tiles to the main play view and phone controller. Added an optional four-direction movement practice before the round, a larger QR card, room connection status, and phone cue level/long-note display.
+- Added Level 1, 2, and 4 original one-minute tracks for Rhythm Move, Saber Light, and Angklung Beat. Kept the existing Level 3 tracks. Each mode now has its own tempo and direction chart, with longer holds and denser cue timing at higher levels.
+- Adjusted 3D motion arenas toward a physical family play stage, and extended the hold tail to reflect long-note duration.
+- Monopoly Basic now offers a one-house purchase only when a player lands again on their own property. Players can end a property match early and view rankings calculated from cash and owned property/building value.
+- Updated the motion room cue relay to carry level and 2-, 4-, or 6-beat hold data to phone controllers.
+- Added regression coverage for Basic property development timing, early-finish rankings, and motion levels.

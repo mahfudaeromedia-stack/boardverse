@@ -20,7 +20,7 @@ function neonMaterial(color:string,opacity=1){return new T.MeshStandardMaterial(
 
 export class MotionArena{
  private host:HTMLElement;private mode:ArenaMode;private scene=new T.Scene();private camera=new T.PerspectiveCamera(52,1,.1,90);private renderer:T.WebGLRenderer;private frame=0;private resize:ResizeObserver;private disposed=false;
- private clock=new T.Clock();private cueGroup=new T.Group();private saber=new T.Group();private instruments:T.Group[]=[];private portals:T.Group[]=[];private lastCue=-1;private pulse:ArenaPulse={cue:null,progress:0,result:'',elapsed:0};
+ private clock=new T.Clock();private cueGroup=new T.Group();private saber=new T.Group();private instruments:T.Group[]=[];private portals:T.Group[]=[];private cueStart=new T.Vector3();private cueTarget=new T.Vector3();private lastCue=-1;private pulse:ArenaPulse={cue:null,progress:0,result:'',elapsed:0};
  constructor(host:HTMLElement,mode:ArenaMode){
   this.host=host;this.mode=mode;this.scene.background=new T.Color(mode==='saber'?'#081322':mode==='angklung'?'#123a33':mode==='rhythm'?'#102c38':'#17362c');
   this.scene.fog=new T.Fog(this.scene.background,25,62);this.camera.position.set(0,2.55,9.5);this.camera.lookAt(0,.25,-5);
@@ -34,14 +34,15 @@ export class MotionArena{
   for(const [i,color] of colorset.entries()){const p=new T.PointLight(color,33,27,2);p.position.set((i-1)*3.3,2,-5-i*4);this.scene.add(p)}
  }
  private makeFloor(){
-  const floor=new T.Mesh(new T.PlaneGeometry(90,90),new T.MeshStandardMaterial({color:this.mode==='hub'?'#31533d':'#0e2330',metalness:.22,roughness:.7}));floor.rotation.x=-Math.PI/2;floor.position.y=-1.9;this.scene.add(floor);
-  const grid=new T.GridHelper(64,42,'#52f3e5','#287d74');grid.position.y=-1.87;(grid.material as T.Material).transparent=true;(grid.material as T.Material).opacity=this.mode==='angklung'?.2:.38;this.scene.add(grid);
-  for(let i=-1;i<=1;i++){const lane=new T.Mesh(new T.BoxGeometry(.018,.025,55),new T.MeshBasicMaterial({color:i===0?colors[this.mode==='hub'?'rhythm':this.mode]:'#c4faff',transparent:true,opacity:.3}));lane.position.set(i*2.1,-1.84,-17);this.scene.add(lane)}
+  const floorColor=this.mode==='hub'?'#31533d':this.mode==='angklung'?'#463623':this.mode==='saber'?'#152332':'#24213d';const floor=new T.Mesh(new T.PlaneGeometry(90,90),new T.MeshStandardMaterial({color:floorColor,metalness:.08,roughness:.78}));floor.rotation.x=-Math.PI/2;floor.position.y=-1.9;this.scene.add(floor);
+  const trim=this.mode==='angklung'?'#d6b77c':this.mode==='saber'?'#9ca9d0':'#77c9bf';for(const z of [-22,-16,-10,-4]){const strip=new T.Mesh(new T.BoxGeometry(14,.025,.045),new T.MeshBasicMaterial({color:trim,transparent:true,opacity:z===-4?.32:.16}));strip.position.set(0,-1.86,z);this.scene.add(strip)}
+  for(const x of [-6.2,6.2]){const border=new T.Mesh(new T.BoxGeometry(.045,.035,38),new T.MeshBasicMaterial({color:trim,transparent:true,opacity:.22}));border.position.set(x,-1.85,-14);this.scene.add(border)}
+  for(const [i,dir] of (['left','up','right','down'] as MotionDirection[]).entries()){const x=dir==='left'?-3:dir==='right'?3:0,z=-3-(i%2)*2,y=-1.82;const tile=new T.Mesh(new T.BoxGeometry(1.15,.06,1.15),new T.MeshStandardMaterial({color:this.mode==='angklung'?'#745332':'#263645',emissive:colors[this.mode==='hub'?'rhythm':this.mode],emissiveIntensity:.18,roughness:.52}));tile.position.set(x,y,z);this.scene.add(tile);const edge=new T.LineSegments(new T.EdgesGeometry(tile.geometry),new T.LineBasicMaterial({color:trim,transparent:true,opacity:.5}));edge.position.copy(tile.position);this.scene.add(edge)}
  }
  private makeRails(){
-  const railMat=neonMaterial(this.mode==='saber'?'#5172ff':this.mode==='angklung'?'#e7b44a':'#50d9d4',.52);
-  for(const z of [-20,-14,-8,-2]){const arch=new T.Mesh(new T.TorusGeometry(6,.045,8,64),railMat);arch.position.set(0,1.4,z);this.scene.add(arch)}
-  for(const x of [-3.25,3.25]){const rail=new T.Mesh(new T.BoxGeometry(.07,.08,48),railMat);rail.position.set(x,-1.36,-17);this.scene.add(rail)}
+  const material=neonMaterial(this.mode==='saber'?'#807f9c':this.mode==='angklung'?'#b79962':'#798b91',.54);
+  for(const x of [-4.5,4.5]){for(const z of [-13,-4]){const post=new T.Mesh(new T.BoxGeometry(.22,4.2,.28),material);post.position.set(x,.18,z);this.scene.add(post);const cap=new T.Mesh(new T.BoxGeometry(1.1,.16,.5),material);cap.position.set(x,.95,z);this.scene.add(cap)}}
+  const back=new T.Mesh(new T.BoxGeometry(9,.16,.28),material);back.position.set(0,2.3,-22);this.scene.add(back);
  }
  private makeHub(){
   const palette=['#48e9d8','#67c8ff','#ff9be2'];
@@ -72,21 +73,21 @@ export class MotionArena{
  update(pulse:ArenaPulse){
   this.pulse=pulse;
   if(pulse.cue&&pulse.cue.id!==this.lastCue){this.lastCue=pulse.cue.id;this.buildCue(pulse.cue)}
-  const z=-18+Math.max(0,Math.min(1,pulse.progress))*16;
-  if(this.cueGroup.children.length&&pulse.cue){this.cueGroup.position.z=z;const scale=1+Math.max(0,pulse.progress)*.38;this.cueGroup.scale.setScalar(scale);this.cueGroup.rotation.y=Math.sin(pulse.elapsed*1.7)*.045;if(pulse.result)this.cueGroup.scale.multiplyScalar(pulse.result==='miss'?.86:1.22)}
+  const f=Math.max(0,Math.min(1,pulse.progress));
+  if(this.cueGroup.children.length&&pulse.cue){this.cueGroup.position.lerpVectors(this.cueStart,this.cueTarget,f);const scale=1+f*.24;this.cueGroup.scale.setScalar(scale);this.cueGroup.rotation.y=Math.sin(pulse.elapsed*1.7)*.045;if(pulse.result)this.cueGroup.scale.multiplyScalar(pulse.result==='miss'?.86:1.22)}
   if(pulse.result&&this.mode==='saber'){this.saber.rotation.z=pulse.result==='miss'?.1:-.66;this.saber.rotation.x=pulse.result==='miss'?0:.12}else{this.saber.rotation.z=-.3;this.saber.rotation.x=0}
   if(this.mode==='angklung'&&pulse.cue){const index=({left:0,right:1,up:2,down:3} as Record<MotionDirection,number>)[pulse.cue.direction];for(let i=0;i<this.instruments.length;i++){this.instruments[i].rotation.z=i===index&&pulse.result?Math.sin(pulse.elapsed*18)*.2:Math.sin(pulse.elapsed*1.5+i)*.025}}
  }
  private buildCue(cue:MotionCue){
-  this.cueGroup.clear();this.cueGroup.position.z=-18;this.cueGroup.rotation.set(0,0,0);const color=colors[this.mode as MotionGameId];
+  this.cueGroup.clear();this.cueGroup.rotation.set(0,0,0);const color=colors[this.mode as MotionGameId];this.cueStart.set(cue.direction==='left'?-3.4:cue.direction==='right'?3.4:0,cue.direction==='up'?2.7:cue.direction==='down'?-1:0,-18);this.cueTarget.set(cue.direction==='left'?-2.8:cue.direction==='right'?2.8:0,cue.direction==='up'?2.35:cue.direction==='down'?-1.25:.15,-2.2);
   if(this.mode==='saber'){
    const mat=neonMaterial(cue.id%2?'#ff62e9':'#5cf6ff',.92),core=new T.Mesh(new T.BoxGeometry(1.65,1.65,1.65),mat);core.rotation.set(.08,.12,.06);this.cueGroup.add(core);const edges=new T.LineSegments(new T.EdgesGeometry(core.geometry),new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.9}));edges.rotation.copy(core.rotation);this.cueGroup.add(edges);this.cueGroup.add(directionMark(cue.direction,'#ffffff'));
-   const slash=new T.Mesh(new T.BoxGeometry(2.35,.045,.045),new T.MeshBasicMaterial({color:'#fff7ff'}));slash.rotation.z=cue.direction==='left'?-Math.PI/4:cue.direction==='right'?Math.PI/4:cue.direction==='up'?Math.PI/2:0;slash.position.z=.61;this.cueGroup.add(slash);
+   const slash=new T.Mesh(new T.BoxGeometry(2.35,.08,.08),new T.MeshBasicMaterial({color:'#fff7ff'}));slash.rotation.z=cue.direction==='left'?-Math.PI/4:cue.direction==='right'?Math.PI/4:cue.direction==='up'?Math.PI/2:0;slash.position.z=.61;this.cueGroup.add(slash);
   }else{
-   const lane=({left:-3,right:3,up:-1,down:1} as Record<MotionDirection,number>)[cue.direction];this.cueGroup.position.x=lane;
+   const lane=({left:-3,right:3,up:0,down:0} as Record<MotionDirection,number>)[cue.direction];this.cueStart.x=lane;this.cueTarget.x=lane;this.cueStart.y=cue.direction==='up'?2.1:cue.direction==='down'?-1.1:0;this.cueTarget.y=this.cueStart.y;
    const ring=new T.Mesh(new T.TorusGeometry(.64,.1,12,42),neonMaterial(this.mode==='angklung'?({left:'#5cebd5',right:'#ffcf72',up:'#ff75aa',down:'#83bfff'} as Record<MotionDirection,string>)[cue.direction]:color));ring.rotation.x=.16;this.cueGroup.add(ring);
    const orb=new T.Mesh(new T.SphereGeometry(.36,20,16),neonMaterial(color,.8));this.cueGroup.add(orb);this.cueGroup.add(directionMark(cue.direction,'#ffffff'));
-   if(cue.holdBeats){const tail=new T.Mesh(new T.CylinderGeometry(.09,.09,3.8,10),neonMaterial(this.mode==='angklung'?'#ffd26b':'#6fffe7',.55));tail.position.z=-2.1;tail.rotation.x=Math.PI/2;this.cueGroup.add(tail)}
+   if(cue.holdBeats){const length=Math.max(1.8,cue.holdBeats*1.18),tail=new T.Mesh(new T.CylinderGeometry(.11,.11,length,10),neonMaterial(this.mode==='angklung'?'#ffd26b':'#6fffe7',.78));tail.position.z=-length*.56;tail.rotation.x=Math.PI/2;this.cueGroup.add(tail)}
   }
  }
  private onResize(){if(this.disposed)return;const w=Math.max(1,this.host.clientWidth),h=Math.max(1,this.host.clientHeight);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.65))}

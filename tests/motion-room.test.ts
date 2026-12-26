@@ -22,8 +22,8 @@ test('motion QR room joins over WebSocket and relays only direction input to its
   const motion=waitForMessage(host,v=>v.type==='motion');
   controller.send(JSON.stringify({type:'motion',seq:7,x:1,y:0,z:0,speed:.8,direction:'right',slash:true}));
   const event=await motion;assert.equal(event.direction,'right');assert.equal(event.seq,7);assert.equal(event.x,1);assert.equal(event.slash,true);
-  const cue=waitForMessage(controller,v=>v.type==='cue');host.send(JSON.stringify({type:'cue',mode:'saber',direction:'left',holdBeats:4,instrument:'Kendang',beat:14}));
-  const cueEvent=await cue;assert.deepEqual(cueEvent,{type:'cue',mode:'saber',direction:'left',holdBeats:4,instrument:'Kendang',beat:14});
+  const cue=waitForMessage(controller,v=>v.type==='cue');host.send(JSON.stringify({type:'cue',mode:'saber',level:4,direction:'left',holdBeats:6,instrument:'Kendang',beat:14}));
+  const cueEvent=await cue;assert.deepEqual(cueEvent,{type:'cue',mode:'saber',level:4,direction:'left',holdBeats:6,instrument:'Kendang',beat:14});
   const badCue=waitForMessage(controller,v=>v.type==='cue');host.send(JSON.stringify({type:'cue',mode:'invalid',direction:'bad',holdBeats:20,instrument:'x'.repeat(100),beat:9999}));
   const bounded=await badCue;assert.equal(bounded.mode,'rhythm');assert.equal(bounded.direction,'up');assert.equal(bounded.holdBeats,0);assert.equal(bounded.instrument.length,40);assert.equal(bounded.beat,1000);
   const closed=await post<{ok:boolean}>('close',{...room,role:'host'});assert.equal(closed.ok,true);
