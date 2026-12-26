@@ -1,5 +1,13 @@
 # Boardverse — HISTORY
 
+## v0.6.4 — Modern motion controls and visual correction (26 December 2026)
+**Status:** build passed; camera/phone behavior still needs acceptance on the target devices.
+- Restored the modern motion hub and game setup to the approved neon arena direction. Removed the traditional-world background, parchment setup panel, wood borders, and serif treatment from modern motion screens; classic game screens remain unchanged.
+- Added a four-arrow physical layout guide and direct instructions: tilt the phone toward the lit target; hold a long-note direction until its ribbon ends.
+- Phone motion now calibrates against the player’s natural neutral hold. Direction detection clears at neutral instead of reusing a stale direction. Corrected the up/down axis mapping between phone and game screen; live detected direction is highlighted on the phone.
+- Gestures are accepted from the cue preview; timing near the beat still earns the stronger grade. Long-note input can begin during the preview and is held through its displayed ribbon.
+- Verification: `npm run build` passed. Existing chunk-size advisory remains; device sensor responsiveness and the visual fit on a real phone/TV have not been manually confirmed.
+
 ## v0.1.0 — JOB 01 Foundation (22 December 2026)
 **Status:** development baseline; not production release. Browser acceptance pending.
 
