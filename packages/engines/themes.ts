@@ -10,5 +10,5 @@ export const themes:Theme[]=[
 {id:'indonesia',game:'property',name:'Indonesia',sub:'Jelajahi Nusantara.',ground:'#238a8b',accent:'#dfb45e',sky:'#96d2d1',tile:'#fff1d6',dark:'#254e59',material:'wood'},
 {id:'world',game:'property',name:'World Cities',sub:'Bangun aset di berbagai kota.',ground:'#698eaa',accent:'#f5cf7b',sky:'#c0d8e9',tile:'#f9edcc',dark:'#294864',material:'wood'},
 {id:'metro',game:'property',name:'Metropolitan',sub:'Kembangkan sebuah kota.',ground:'#6d8994',accent:'#f0cd78',sky:'#aebfca',tile:'#eaf0e9',dark:'#263d49',material:'metal'}];
-export const games={ludo:{name:'Ludo',desc:'Bawa semua pion pulang',max:4},snakes:{name:'Ular Tangga',desc:'Naik menuju petak akhir',max:6},property:{name:'Property Empire',desc:'Bangun portofolio aset',max:6}};
+export const games={ludo:{name:'Ludo',desc:'Bring every pawn home',max:4},snakes:{name:'Snakes & Ladders',desc:'Reach the final square',max:6},property:{name:'Property Empire',desc:'Build your property portfolio',max:6}};
 export const themeOf=(id:ThemeId)=>themes.find(t=>t.id===id)!;

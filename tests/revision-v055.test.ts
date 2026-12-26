@@ -55,7 +55,7 @@ test('all Property center models stay within the non-playable center; map relief
 });
 test('settings component contains functional categories and controls, responsive layout and no obsolete settings CSS',()=>{
  const source=readFileSync('apps/web/src/GameSettings.tsx','utf8');
- for(const label of ['Pengaturan','Tampilan','Kamera','Audio','Kontrol','Perangkat','Kualitas grafis','2D · Tampak atas','3D · Perspektif','Selesai'])assert.ok(source.includes(label),label);
+ for(const label of ['Settings','Display','Camera','Audio','Controls','Devices','Graphics quality','2D · Top view','3D · Perspective','Done'])assert.ok(source.includes(label),label);
  assert.match(source,/role="dialog" aria-modal="true"/);assert.match(source,/aria-pressed=/);
  for(const cb of ['onView','onCamera','onReset','onFullscreen','onQuality','onAudio','onCinematic','onDevice'])assert.ok(source.includes('p.'+cb),cb);
  const css=readFileSync('apps/web/src/style.css','utf8');assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/\.settings-nav\{flex-direction:row/);assert.doesNotMatch(css,/\.game \.settings\{/);assert.doesNotMatch(css,/!important/);

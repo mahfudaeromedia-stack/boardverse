@@ -17,7 +17,7 @@ test('arena layout has exact shared positioning rules instead of full-width play
  assert.equal(declarations('.player-rail')['pointer-events'],'none');
  for(const header of ['.lobby-header','.page-header','.game-header'])assert.equal(declarations(header).display,'flex');
  assert.equal(declarations('.utility')['margin-left'],'auto');
- const main=readFileSync('apps/web/src/main.tsx','utf8');assert.match(main,/className="game-header".*?aria-label="Layar penuh".*?aria-label="Pengaturan"/s);
+ const main=readFileSync('apps/web/src/main.tsx','utf8');assert.match(main,/className="game-header".*?aria-label="Fullscreen".*?aria-label="Settings"/s);
  for(let i=0;i<6;i++){const d=declarations('.seat-other-'+i);assert.ok((d.left||d.right)&&(d.top||d.bottom))}
 });
 test('32 event narratives are expanded while identity, effects, amounts and illustrations are unchanged',()=>{
