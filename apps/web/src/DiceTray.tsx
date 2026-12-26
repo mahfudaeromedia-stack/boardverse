@@ -1,29 +1,29 @@
 import React,{useEffect,useRef} from 'react';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {TrayPhysics,TRAY_X,TRAY_Z,DIE_HALF} from '../../../packages/engines/dice-tray';
+import {TrayPhysics,TRAY_RADIUS,TRAY_SEGMENTS,DIE_HALF} from '../../../packages/engines/dice-tray';
 import {replayPose,type RollReplay} from '../../../packages/engines/physical-roll';
 import {faceNormals,pipPattern,makeDie} from '../../../packages/engines/model-controls';
+import {fitCanvas,graphicsScale,readQuality} from '../../../packages/engines/graphics';
 import {themeOf} from '../../../packages/engines/themes';
 import type {ThemeId} from '../../../packages/game-core/types';
+const palettes:Record<ThemeId,{rim:string;side:string;floor:string}>={royal:{rim:'#b39456',side:'#583c25',floor:'#782e3b'},'classic-ludo':{rim:'#aa7649',side:'#573921',floor:'#315b42'},galactic:{rim:'#7186af',side:'#253b60',floor:'#122c54'},jungle:{rim:'#8c9973',side:'#3d5033',floor:'#2d684c'},'classic-snakes':{rim:'#ca9660',side:'#603f2b',floor:'#315c67'},dragon:{rim:'#a76346',side:'#47282a',floor:'#683128'},indonesia:{rim:'#a6794d',side:'#584027',floor:'#146366'},world:{rim:'#bd995b',side:'#425869',floor:'#284c76'},metro:{rim:'#7e99a5',side:'#293e43',floor:'#26575d'}};
+export const trayPalette=(theme:ThemeId)=>palettes[theme];
 export type DiceStage='idle'|'shaking'|'rolling'|'result';
 /** Project real 3D positions and quaternion-rotated faces into Canvas2D. No second WebGL context. */
 export function paintDiceTray(canvas:HTMLCanvasElement,physics:TrayPhysics,theme:ThemeId){
  const ctx=canvas.getContext('2d');if(!ctx)return;const W=canvas.width,H=canvas.height,sc=W/7.5;
- const camera=new T.OrthographicCamera(-3.75,3.75,3.75*H/W,-3.75*H/W,.1,30);camera.position.set(0,7.8,6.8);camera.lookAt(0,.25,0);camera.updateMatrixWorld();
+ const camera=new T.OrthographicCamera(-3.85,3.85,3.85*H/W,-3.85*H/W,.1,30);camera.position.set(0,7.8,6.8);camera.lookAt(0,.25,0);camera.updateMatrixWorld();
  const project=(v:T.Vector3)=>{const p=v.clone().project(camera);return [(p.x+1)*W/2,(1-p.y)*H/2,p.z] as const};
  const poly=(points:readonly (readonly number[])[],color:string,stroke?:string)=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=color;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(1,W/540);ctx.stroke()}};
  const p=(x:number,y:number,z:number)=>project(new T.Vector3(x,y,z));ctx.clearRect(0,0,W,H);
- const th=themeOf(theme),metal=th.material==='metal',stone=th.material==='stone',rim=metal?'#8295a1':stone?'#b4a78d':'#a77d51',side=metal?'#3a4b5b':stone?'#6c6352':'#64452e',floor=theme==='galactic'?'#172746':theme==='dragon'?'#532e35':theme==='indonesia'?'#174c53':'#244e3a';
- const a=TRAY_X,b=TRAY_Z,o=.22,h=.34;
- poly([p(-a-o,-.14,-b-o),p(a+o,-.14,-b-o),p(a+o,-.14,b+o),p(-a-o,-.14,b+o)],side);
- poly([p(-a,0,-b),p(a,0,-b),p(a,0,b),p(-a,0,b)],floor);
- // Subtle felt fibers clipped to the floor polygon.
- ctx.save();ctx.beginPath();[p(-a,0,-b),p(a,0,-b),p(a,0,b),p(-a,0,b)].forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.clip();
- for(let y=0;y<H;y+=5){ctx.strokeStyle=y%10?'#ffffff07':'#0000000b';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y+W*.18);ctx.stroke()}
- ctx.restore();
- const wall=(x1:number,z1:number,x2:number,z2:number,ox:number,oz:number)=>{poly([p(x1,0,z1),p(x2,0,z2),p(x2,h,z2),p(x1,h,z1)],side);const top=[p(x1,h,z1),p(x2,h,z2),p(x2+ox,h,z2+oz),p(x1+ox,h,z1+oz)];poly(top,rim);ctx.save();ctx.beginPath();top.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.clip();for(let g=1;g<8;g++){const t=g/8,start=p(x1+ox*t,h,z1+oz*t),end=p(x2+ox*t,h,z2+oz*t);ctx.strokeStyle=g%2?'#4e2f192e':'#fff2ce20';ctx.lineWidth=g%2?1.3:1;ctx.beginPath();ctx.moveTo(start[0],start[1]);ctx.lineTo(end[0],end[1]);ctx.stroke()}ctx.restore()};
- wall(-a,-b,a,-b,0,-o);wall(-a,-b,-a,b,-o,0);wall(a,-b,a,b,o,0);
+ const th=themeOf(theme),{rim,side,floor}=trayPalette(theme),r=TRAY_RADIUS,h=.40,o=.26;
+ const vertex=(i:number,radius:number,y:number)=>{const a=(i+.5)*2*Math.PI/TRAY_SEGMENTS,rr=radius/Math.cos(Math.PI/TRAY_SEGMENTS);return p(Math.cos(a)*rr,y,Math.sin(a)*rr)};
+ const circle=(radius:number,y:number)=>Array.from({length:TRAY_SEGMENTS},(_,i)=>vertex(i,radius,y));
+ poly(circle(r+o,-.18),side);poly(circle(r,0),floor);
+ const wall=(i:number)=>{const j=(i+1)%TRAY_SEGMENTS;poly([vertex(i,r,0),vertex(j,r,0),vertex(j,r,h),vertex(i,r,h)],side);poly([vertex(i,r,h),vertex(j,r,h),vertex(j,r+o,h),vertex(i,r+o,h)],rim,i%5===0?th.accent:undefined)};
+ for(let i=0;i<TRAY_SEGMENTS;i++)if(Math.sin((i+1)*2*Math.PI/TRAY_SEGMENTS)<0)wall(i);
+ // Radial engraving on the rim only, never the rolling surface.
  const viewer=camera.position.clone().normalize();
  // Shadows and sorted visible faces; round pips lie on actual rotated cube faces.
  for(const die of physics.bodies){const shadow=project(new T.Vector3(die.p.x,.008,die.p.z));for(let i=7;i>=1;i--){ctx.beginPath();ctx.ellipse(shadow[0],shadow[1],sc*(.48+i*.031),sc*(.24+i*.016),0,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,'+Math.max(.014,.074-die.p.y*.014)+')';ctx.fill()}}
@@ -39,28 +39,29 @@ export function paintDiceTray(canvas:HTMLCanvasElement,physics:TrayPhysics,theme
  for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1])surface([new T.Vector3(x*d,y*k,z*k),new T.Vector3(x*k,y*d,z*k),new T.Vector3(x*k,y*k,z*d)],new T.Vector3(x,y,z).normalize());
  }
  faces.sort((x,y)=>y.depth-x.depth).forEach(f=>{poly(f.corners,f.shade);f.dots.forEach(d=>poly(d,'#202720'))});
- wall(-a,b,a,b,0,o);
+ for(let i=0;i<TRAY_SEGMENTS;i++)if(Math.sin((i+1)*2*Math.PI/TRAY_SEGMENTS)>=0)wall(i);
 }
 /** Main renderer uses physical 3D mesh and lighting; Canvas projection remains the compatibility path. */
 function webGLTray(canvas:HTMLCanvasElement,count:number,theme:ThemeId){
- const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});renderer.setPixelRatio(1);renderer.setSize(720,500,false);renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
- const scene=new T.Scene(),camera=new T.OrthographicCamera(-3.75,3.75,3.75*500/720,-3.75*500/720,.1,30);camera.position.set(0,7.8,6.8);camera.lookAt(0,.25,0);
- const th=themeOf(theme),metal=th.material==='metal',stone=th.material==='stone';
- const rimColor=metal?'#7e91a1':stone?'#ab9c80':'#a57546',feltColor=theme==='galactic'?'#172746':theme==='dragon'?'#532e35':theme==='indonesia'?'#174c53':'#244e3a';
- const rim=new T.MeshStandardMaterial({color:rimColor,roughness:metal?.36:.76,metalness:metal?.57:.02});const felt=new T.MeshStandardMaterial({color:feltColor,roughness:1});
+ const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});const resize=()=>{const r=canvas.parentElement!.getBoundingClientRect(),w=Math.max(200,r.width);renderer.setPixelRatio(graphicsScale(readQuality(),w,w,window.devicePixelRatio||1));renderer.setSize(w,w,false)};resize();renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-3.85,3.85,3.85,-3.85,.1,30);camera.position.set(0,7.8,6.8);camera.lookAt(0,.25,0);
+ const th=themeOf(theme),metal=th.material==='metal',palette=trayPalette(theme);
+ const rim=new T.MeshStandardMaterial({color:palette.rim,roughness:metal?.36:.76,metalness:metal?.57:.02});const felt=new T.MeshStandardMaterial({color:palette.floor,roughness:1});
  // Real, small-scale textured surfaces: no clipped illustration behind game components.
  const texCanvas=document.createElement('canvas');texCanvas.width=texCanvas.height=128;const tex=texCanvas.getContext('2d');if(tex){tex.fillStyle='#a9a9a9';tex.fillRect(0,0,128,128);let x=77;for(let i=0;i<5000;i++){x=(Math.imul(x,1664525)+1013904223)>>>0;const px=x%128,py=(x>>>8)%128;tex.fillStyle=i%2?'#858585':'#c4c4c4';tex.fillRect(px,py,2,1)}const bump=new T.CanvasTexture(texCanvas);bump.wrapS=bump.wrapT=T.RepeatWrapping;bump.repeat.set(5,4);felt.bumpMap=bump;felt.bumpScale=.028}
- const box=(w:number,h:number,l:number,x:number,y:number,z:number,mat:T.Material)=>{const m=new T.Mesh(new RoundedBoxGeometry(w,h,l,3,Math.min(w,h,l)*.22),mat);m.position.set(x,y,z);m.receiveShadow=true;m.castShadow=true;scene.add(m);return m};
- box(TRAY_X*2+.48,.25,TRAY_Z*2+.48,0,-.18,0,rim);box(TRAY_X*2,.1,TRAY_Z*2,0,-.045,0,felt);
- for(const z of [-TRAY_Z-.12,TRAY_Z+.12])box(TRAY_X*2+.48,.49,.26,0,.12,z,rim);
- for(const x of [-TRAY_X-.12,TRAY_X+.12])box(.26,.49,TRAY_Z*2,x,.12,0,rim);
+ const mesh=(geometry:T.BufferGeometry,mat:T.Material,y:number)=>{const m=new T.Mesh(geometry,mat);m.position.y=y;m.receiveShadow=true;m.castShadow=true;scene.add(m);return m};
+ mesh(new T.CylinderGeometry(TRAY_RADIUS+.28,TRAY_RADIUS+.28,.25,TRAY_SEGMENTS),rim,-.15);
+ mesh(new T.CylinderGeometry(TRAY_RADIUS,TRAY_RADIUS,.1,TRAY_SEGMENTS),felt,-.052);
+ for(let i=0;i<TRAY_SEGMENTS;i++){const a=i*Math.PI*2/TRAY_SEGMENTS,wall=mesh(new T.BoxGeometry(.28,.50,2*(TRAY_RADIUS+.28)*Math.tan(Math.PI/TRAY_SEGMENTS)+.05),rim,.18);wall.position.x=Math.cos(a)*(TRAY_RADIUS+.14);wall.position.z=Math.sin(a)*(TRAY_RADIUS+.14);wall.rotation.y=-a}
+ const accent=new T.MeshStandardMaterial({color:th.accent,metalness:.5,roughness:.45,emissive:th.accent,emissiveIntensity:theme==='galactic'?.35:.04});
+ for(let i=0;i<20;i++){const a=i*Math.PI/10,gem=mesh(new T.BoxGeometry(.09,.055,.19),accent,.455);gem.position.x=Math.cos(a)*(TRAY_RADIUS+.14);gem.position.z=Math.sin(a)*(TRAY_RADIUS+.14);gem.rotation.y=-a}
  scene.add(new T.HemisphereLight('#fff9ef','#6e848a',2.15));const key=new T.DirectionalLight('#fff7e8',2.7);key.position.set(-3,7,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-4.5;key.shadow.camera.right=4.5;key.shadow.camera.top=4.5;key.shadow.camera.bottom=-4.5;key.shadow.normalBias=.025;key.shadow.bias=-.0005;scene.add(key,new T.AmbientLight('#ffffff',.35));
  const meshes=Array.from({length:count},()=>{const die=makeDie(DIE_HALF*2);die.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true}});scene.add(die);return die});
- return {paint:(engine:TrayPhysics)=>{meshes.forEach((m,i)=>{m.position.copy(engine.bodies[i].p);m.quaternion.copy(engine.bodies[i].q)});renderer.render(scene,camera)},dispose:()=>{const materials=new Set<T.Material>();scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)}});for(const m of materials){if(m instanceof T.MeshStandardMaterial)m.bumpMap?.dispose();m.dispose()}renderer.dispose();renderer.forceContextLoss()}};
+ return {resize,paint:(engine:TrayPhysics)=>{meshes.forEach((m,i)=>{m.position.copy(engine.bodies[i].p);m.quaternion.copy(engine.bodies[i].q)});renderer.render(scene,camera)},dispose:()=>{const materials=new Set<T.Material>();scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)}});for(const m of materials){if(m instanceof T.MeshStandardMaterial)m.bumpMap?.dispose();m.dispose()}renderer.dispose();renderer.forceContextLoss()}};
 }
 export function DiceTray({theme,count,stage,values=[],power=0,serial=0,replay,onLanded}:{theme:ThemeId;count:number;stage:DiceStage;values?:number[];power?:number;serial?:number;replay?:RollReplay|null;onLanded?:(serial:number)=>void}){
  const ref=useRef<HTMLCanvasElement>(null),gl=useRef<HTMLCanvasElement>(null),current=useRef({stage,values,power,serial,theme,replay,onLanded});current.current={stage,values,power,serial,theme,replay,onLanded};
- useEffect(()=>{const canvas=ref.current,gpu=gl.current;if(!canvas||!gpu)return;let renderer:ReturnType<typeof webGLTray>|null=null;try{renderer=webGLTray(gpu,count,theme)}catch{}const fallback=()=>{const old=renderer;renderer=null;old?.dispose();gpu.hidden=true;canvas.hidden=false;paintDiceTray(canvas,engine,theme)};const contextLost=(e:Event)=>{e.preventDefault();fallback()};gpu.addEventListener('webglcontextlost',contextLost);gpu.hidden=!renderer;canvas.hidden=!!renderer;const engine=new TrayPhysics(count);let raf=0,last=0,prev:DiceStage='idle',previousSerial=-1,shakeAt=0,acc=0,played=-1,elapsed=0,landed=false,blend:{p:T.Vector3;q:T.Quaternion}[]=[];const frame=(now:number)=>{const c=current.current,dt=last?Math.min(.04,(now-last)/1000):0;last=now;const changed=c.stage!==prev||c.serial!==previousSerial;
+ useEffect(()=>{const canvas=ref.current,gpu=gl.current;if(!canvas||!gpu)return;let renderer:ReturnType<typeof webGLTray>|null=null;try{renderer=webGLTray(gpu,count,theme)}catch{}const fallback=()=>{const old=renderer;renderer=null;old?.dispose();gpu.hidden=true;canvas.hidden=false;paintDiceTray(canvas,engine,theme)};const contextLost=(e:Event)=>{e.preventDefault();fallback()};gpu.addEventListener('webglcontextlost',contextLost);gpu.hidden=!renderer;canvas.hidden=!!renderer;const engine=new TrayPhysics(count);const ro=new ResizeObserver(()=>{renderer?.resize();if(!renderer)fitCanvas(canvas);if(renderer)renderer.paint(engine);else paintDiceTray(canvas,engine,theme)});ro.observe(canvas.parentElement!);let raf=0,last=0,prev:DiceStage='idle',previousSerial=-1,shakeAt=0,acc=0,played=-1,elapsed=0,landed=false,blend:{p:T.Vector3;q:T.Quaternion}[]=[];const frame=(now:number)=>{const c=current.current,dt=last?Math.min(.04,(now-last)/1000):0;last=now;const changed=c.stage!==prev||c.serial!==previousSerial;
  if(changed){if(c.stage==='idle')engine.settle(c.values);else if(c.stage==='shaking')engine.shake(Math.max(.5,c.power));else if(c.stage==='result'&&!c.replay)engine.settle(c.values);prev=c.stage;previousSerial=c.serial;acc=0}
  const replaying=!!c.replay&&(c.stage==='rolling'||c.stage==='result');
  let paint=changed;
@@ -70,8 +71,8 @@ export function DiceTray({theme,count,stage,values=[],power=0,serial=0,replay,on
    if(elapsed>=c.replay!.durationMs){landed=true;c.onLanded?.(c.serial)}paint=true}
  }else if(c.stage==='shaking'||c.stage==='rolling'){if(now-shakeAt>170){engine.shake(Math.max(.35,c.power));shakeAt=now}acc+=dt;while(acc>=1/120){engine.step(1/120);acc-=1/120}paint=true}
  if(paint){if(renderer){try{renderer.paint(engine)}catch{fallback()}}else paintDiceTray(canvas,engine,c.theme)}
- raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame);return()=>{cancelAnimationFrame(raf);gpu.removeEventListener('webglcontextlost',contextLost);renderer?.dispose()}},[count,theme]);
+ raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame);return()=>{cancelAnimationFrame(raf);ro.disconnect();gpu.removeEventListener('webglcontextlost',contextLost);renderer?.dispose()}},[count,theme]);
  const label=stage==='result'?'Hasil dadu '+values.join(' dan '):stage==='rolling'?'Dadu sedang dilempar':stage==='shaking'?'Dadu sedang dikocok':'Arena dadu siap';
- return <div className="tray-render" role="img" aria-label={label}><canvas ref={gl} hidden className="physical-dice-tray" width={720} height={500} aria-hidden="true"/><canvas ref={ref} className="physical-dice-tray" width={720} height={500} aria-hidden="true"/></div>;
+ return <div className="tray-render" role="img" aria-label={label}><canvas ref={gl} hidden className="physical-dice-tray" width={720} height={720} aria-hidden="true"/><canvas ref={ref} className="physical-dice-tray" width={720} height={720} aria-hidden="true"/></div>;
 }
 export function DiceResult({values}:{values:number[]}){return <div className="official-result" role="status"><small>HASIL DADU</small><strong>{values.reduce((a,b)=>a+b,0)}</strong>{values.length>1&&<span>{values.join(' + ')}</span>}</div>}

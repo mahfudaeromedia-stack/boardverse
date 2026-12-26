@@ -1,0 +1,6 @@
+export type GraphicsQuality='auto'|'performance'|'high'|'ultra';
+export const qualityNames={auto:'Auto',performance:'Performance',high:'High',ultra:'Ultra HD'} as const;
+export function readQuality():GraphicsQuality{try{const q=localStorage.getItem('bv-graphics');if(q&&q in qualityNames)return q as GraphicsQuality}catch{}return 'auto'}
+export function graphicsScale(q:GraphicsQuality,w:number,h:number,dpr:number){const cap=q==='performance'?1:q==='high'?2:q==='ultra'?3:Math.min(2,Math.max(1,3840/Math.max(w,h)));const budget=q==='performance'?2100000:q==='ultra'?16588800:8294400;return Math.max(.75,Math.min(cap,Math.max(1,dpr),Math.sqrt(budget/Math.max(1,w*h))))}
+export function boardTextureSize(q:GraphicsQuality,w:number,h:number,max:number){return Math.min(max,q==='performance'?1024:q==='ultra'||q==='high'||Math.max(w,h)>=1800?4096:2048)}
+export function fitCanvas(canvas:HTMLCanvasElement,q=readQuality(),square=true){const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),d=graphicsScale(q,w,h,window.devicePixelRatio||1),a=Math.round(w*d),b=square?a:Math.round(h*d);if(a>1&&b>1&&(canvas.width!==a||canvas.height!==b)){canvas.width=a;canvas.height=b;return true}return false}

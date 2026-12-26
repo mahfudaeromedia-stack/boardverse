@@ -52,7 +52,7 @@ export function drawBoard(canvas:HTMLCanvasElement,s:State,pieces=true,paths=tru
     c.font='700 .21px Barlow, Arial, sans-serif';c.fillStyle='#172f2a';c.textAlign='center';c.textBaseline='middle';c.fillText(tile.name,w/2,1.17,w-.07);
     c.font='700 .182px Barlow, Arial, sans-serif';c.fillText(money(s.config.theme,tile.price!),w/2,1.48,w-.08);
 
-    if(s.owners[i]!==undefined){c.fillStyle=playerColor(s,s.owners[i]);c.fillRect(.04,.21,.16,.16);const b=s.buildings?.[i]||0;if(b)label(c,b===5?'HOTEL':String(b)+' RUMAH',w/2,1.26,.105,'#213f36')}
+    if(s.owners[i]!==undefined){c.fillStyle=playerColor(s,s.owners[i]);c.fillRect(.04,.21,.16,.16);const b=s.buildings?.[i]||0;if(b){c.fillStyle='#173d30';c.fillRect(w-.26,.22,.22,.18);label(c,b===5?'H':String(b),w-.15,.31,.15,'#fff','700')}}
    }else{const dark=['fund','chance','jail'].includes(tile.kind),ink=dark?'#fff':'#263d38';
     const full=['fund','chance'].includes(tile.kind);
     if(full){const words=tile.kind==='fund'?['DANA','UMUM']:['KESEM','PATAN'];label(c,tile.kind==='chance'?'?':'✦',w/2,.43,.43,'#f9df9a','700');words.forEach((word,j)=>{c.font='700 .20px Barlow, Arial, sans-serif';c.fillStyle='white';c.textAlign='center';c.fillText(word,w/2,.94+j*.24,w-.07)})}

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {faceNormals} from './model-controls';
-import {DIE_HALF,TRAY_X,TRAY_Z,faceUp,type DieBody} from './dice-tray';
+import {DIE_HALF,TRAY_RADIUS,TRAY_SEGMENTS,faceUp,type DieBody} from './dice-tray';
 import type RAPIER from '@dimforge/rapier3d-compat';
 export type RollReplay={frames:number[][];stepMs:number;durationMs:number};
 export type RollImpulse={power?:number;direction?:[number,number]};
@@ -17,8 +17,9 @@ export async function physicalRoll(count:1|2,impulse:RollImpulse={},rng=secureRa
  const R=await preparePhysics(),world=new R.World({x:0,y:-19,z:0});world.timestep=1/120;
  const material=(x:number,y:number,z:number)=>R.ColliderDesc.cuboid(x,y,z).setFriction(.55).setRestitution(.32);
  const fixed=(x:number,y:number,z:number,hx:number,hy:number,hz:number)=>world.createCollider(material(hx,hy,hz).setTranslation(x,y,z));
- fixed(0,-.3,0,TRAY_X+.2,.3,TRAY_Z+.2);
- for(const s of [-1,1]){fixed(s*(TRAY_X+.15),3,0,.15,3,TRAY_Z+.3);fixed(0,3,s*(TRAY_Z+.15),TRAY_X+.3,3,.15)}
+ fixed(0,-.3,0,TRAY_RADIUS+.3,.3,TRAY_RADIUS+.3);
+ // Tangential walls form a circular 40-sided bowl, aligned with the rendered rim.
+ for(let i=0;i<TRAY_SEGMENTS;i++){const a=i*Math.PI*2/TRAY_SEGMENTS,r=TRAY_RADIUS+.14,half=(TRAY_RADIUS+.28)*Math.tan(Math.PI/TRAY_SEGMENTS)+.025;world.createCollider(material(.14,3,half).setTranslation(Math.cos(a)*r,3,Math.sin(a)*r).setRotation({x:0,y:-Math.sin(a/2),z:0,w:Math.cos(a/2)}))}
  const power=Math.max(0,Math.min(1,Number.isFinite(impulse.power)?impulse.power!:.55));
  const velocity=()=>{const angle=rng()*Math.PI*2,speed=3.1+power*2+rng()*1.5;const dir=impulse.direction??[0,0];return {x:Math.cos(angle)*speed+T.MathUtils.clamp(dir[0],-1,1)*power,y:2.1+power*1.6+rng(),z:Math.sin(angle)*speed+T.MathUtils.clamp(dir[1],-1,1)*power}};
  const spin=()=>{const theta=rng()*Math.PI*2,z=2*rng()-1,k=Math.sqrt(1-z*z),speed=9+power*9+rng()*6;return {x:k*Math.cos(theta)*speed,y:z*speed,z:k*Math.sin(theta)*speed}};
@@ -40,7 +41,7 @@ export async function physicalRoll(count:1|2,impulse:RollImpulse={},rng=secureRa
 }
 /** Replay interpolates actual sampled poses, including the unchanged final orientation. */
 export function replayPose(replay:RollReplay,elapsed:number,bodies:DieBody[]){
- const index=Math.max(0,Math.min(replay.frames.length-1,elapsed/replay.stepMs)),i=Math.floor(index),j=Math.min(i+1,replay.frames.length-1),u=index-i;
+ const index=elapsed>=replay.durationMs?replay.frames.length-1:Math.max(0,Math.min(replay.frames.length-1,elapsed/replay.stepMs)),i=Math.floor(index),j=Math.min(i+1,replay.frames.length-1),u=index-i;
  const a=replay.frames[i],b=replay.frames[j];if(!a||!b)return;
- bodies.forEach((body,k)=>{const n=k*7;body.p.set(a[n],a[n+1],a[n+2]).lerp(new T.Vector3(b[n],b[n+1],b[n+2]),u);body.q.set(a[n+3],a[n+4],a[n+5],a[n+6]).normalize().slerp(new T.Quaternion(b[n+3],b[n+4],b[n+5],b[n+6]).normalize(),u)});
+ bodies.forEach((body,k)=>{const n=k*7;body.p.set(a[n],a[n+1],a[n+2]).lerp(new T.Vector3(b[n],b[n+1],b[n+2]),u);body.q.set(a[n+3],a[n+4],a[n+5],a[n+6]).normalize();if(u>0&&i!==j)body.q.slerp(new T.Quaternion(b[n+3],b[n+4],b[n+5],b[n+6]).normalize(),u)});
 }
