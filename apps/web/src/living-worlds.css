@@ -1,0 +1,87 @@
+/* Entire continuous scene, independent of the old portal cards. */
+.living-world{position:fixed;inset:0;isolation:isolate;overflow:hidden;background:#101d21;color:#fff;--landscape-width:min(100vw,177.7778dvh);font-family:DM,Arial,sans-serif}
+.living-fill{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(23px) brightness(.60);z-index:-1}
+.living-viewport{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.living-scene{position:relative;width:var(--landscape-width);aspect-ratio:16/9;flex:none;isolation:isolate;container-type:inline-size;overflow:hidden}
+.living-art{display:block;width:100%;height:100%;object-fit:fill;user-select:none;pointer-events:none}
+.living-atmosphere,.living-portals{position:absolute;inset:0}
+.living-atmosphere{pointer-events:none;overflow:hidden}
+.living-atmosphere>div{position:absolute;pointer-events:none;mix-blend-mode:screen}
+.living-water{width:29%;height:18%;background:repeating-linear-gradient(176deg,transparent 0 9%,#b8fdff31 10%,transparent 13% 24%);mask-image:radial-gradient(ellipse,black 10%,transparent 70%);animation:living-water 4.5s ease-in-out infinite alternate}
+.living-water.left{left:26%;top:57%;transform:rotate(-13deg)}.living-water.right{left:60%;top:60%;animation-delay:-2.1s}
+.living-falls{left:67%;top:21%;width:11%;height:22%;background:repeating-linear-gradient(90deg,transparent 0 18%,#f4feff25 20% 21%,transparent 24% 30%);mask-image:radial-gradient(ellipse,black,transparent 65%);animation:living-falls 2.4s infinite alternate ease-in-out}
+.living-stage-glow{left:75%;top:23%;width:25%;height:27%;background:radial-gradient(ellipse,#e171fa33,transparent 67%);animation:living-breathe 3.7s ease-in-out infinite alternate}
+.living-light{width:48%;height:70%;top:10%;background:radial-gradient(ellipse,#43ddff29,transparent 68%);animation:living-breathe 3.3s infinite alternate ease-in-out}
+.living-light.first{left:10%}.living-light.second{right:5%;background:radial-gradient(ellipse,#ad50ff25,transparent 70%);animation-delay:-1.5s}
+.living-music .living-light.second{background:radial-gradient(ellipse,#ffb64731,transparent 70%)}
+@keyframes living-water{from{opacity:.2;translate:-2% -5%}to{opacity:.72;translate:2% 4%}}
+@keyframes living-falls{from{opacity:.22;translate:0 -3%}to{opacity:.64;translate:0 4%}}
+@keyframes living-breathe{from{opacity:.28}to{opacity:.92}}
+.living-portals{pointer-events:none}
+.living-portal{position:absolute;pointer-events:auto;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);transform:translate(-50%,-10%);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:.38cqw;padding:0;border:0;border-radius:0;background:transparent;color:#fff;cursor:pointer;isolation:isolate;text-align:center;box-shadow:none}
+.living-portal::before{content:'';position:absolute;inset:8% 0 -4%;z-index:-1;opacity:0;background:radial-gradient(ellipse,color-mix(in srgb,var(--portal-accent) 30%,transparent),transparent 68%);transition:opacity .2s;pointer-events:none}
+.living-portal:hover::before,.living-portal:focus-visible::before{opacity:1}
+.living-portal-title{color:#fff8e6;font:700 2.05cqw/1.2 Barlow,DM,Arial,sans-serif;letter-spacing:.035em;text-shadow:0 2px 2px #150e07,0 0 6px #000;transition:color .15s;text-transform:uppercase;white-space:nowrap}
+.living-portal.entrance .living-portal-title{font-size:1.9cqw;line-height:1.25}
+.living-portal:hover .living-portal-title,.living-portal:focus-visible .living-portal-title{color:var(--portal-accent)}
+.living-portal:focus-visible{outline:2px solid var(--portal-accent);outline-offset:5px;border-radius:4px}
+.living-enter{font-size:2.35cqw;line-height:1;width:3.1cqw;height:3.1cqw;display:grid;place-items:center;border-radius:50%;background:#081a21d9;border:1px solid var(--portal-accent);color:var(--portal-accent);opacity:0;transform:translateY(5px);transition:transform .18s,opacity .18s}
+.living-portal:hover .living-enter,.living-portal:focus-visible .living-enter{opacity:1;transform:none}
+.living-portal.attraction{transform:translate(-50%,-10%);justify-content:flex-end;gap:.55cqw;padding-bottom:1.7cqw;background:radial-gradient(ellipse 90% 22% at 50% 84%,#050c17be,transparent 100%)}
+.living-portal.attraction .living-portal-title{font-size:3.0cqw;color:#fff;text-shadow:0 3px 9px #000}
+.living-portal-detail{font:500 1.2cqw/1.4 DM,Arial,sans-serif;color:#e9f6ff;text-shadow:0 1px 4px #000}
+.living-portal.attraction .living-enter{opacity:1;transform:none}
+.living-header{position:absolute;inset:0 0 auto;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:clamp(9px,1.6vw,23px) clamp(10px,2.6vw,40px);background:linear-gradient(180deg,#0b1a296e,transparent);pointer-events:none;gap:8px}
+.living-header>*{pointer-events:auto}
+.living-brand,.living-header nav{display:flex;align-items:center;gap:clamp(8px,1.3vw,20px)}
+.living-brand img{width:clamp(120px,15vw,260px);height:auto;max-height:92px;object-fit:contain;filter:drop-shadow(0 3px 3px #0008)}
+.living-brand h1{font:700 clamp(20px,2.8vw,44px)/1 Barlow,Arial,sans-serif;margin:0;color:#fff;text-shadow:0 2px 5px #10141b}
+.living-icon{display:grid;place-items:center;inline-size:clamp(40px,3.7vw,57px);block-size:clamp(40px,3.7vw,57px);padding:0;color:white;background:#1425388c;border:1px solid #cbe9ff70;border-radius:10px;font-size:clamp(23px,2.4vw,35px);line-height:1;cursor:pointer;text-shadow:0 2px 2px #0008;transition:background .18s,transform .18s}
+.living-icon:hover,.living-icon:focus-visible{background:#213f5cd9;outline:2px solid #c7f1ff;outline-offset:2px}.living-icon:active{transform:scale(.94)}
+.living-mobile-nav{display:none}
+@media (max-aspect-ratio: 4/3){
+ .living-viewport{justify-content:flex-start;align-items:center;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#a2b4baa0 #1b384a;inset:0 0 115px}
+ .living-scene{width:max(100vw,min(146dvh,1600px))}
+ .living-header{padding:10px}
+ .living-brand img{width:clamp(92px,21vw,160px);max-height:54px}
+ .living-brand h1{font-size:clamp(18px,4.8vw,30px)}
+ .living-mobile-nav{display:flex;position:absolute;left:0;right:0;bottom:0;z-index:4;background:linear-gradient(0deg,#0a1823,#0d2331ed);padding:8px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));flex-direction:column;max-height:120px;overflow:auto}
+ .living-mobile-nav button{color:#fff;display:flex;align-items:center;justify-content:space-between;min-height:35px;border:0;border-bottom:1px solid #9fb2c62e;border-radius:0;background:none;font:700 16px/1 DM,Arial,sans-serif;text-align:left;padding:6px 12px;cursor:pointer}
+ .living-mobile-nav button:last-child{border:0}.living-mobile-nav button span:last-child{color:var(--portal-accent)}
+ .living-mobile-nav button:focus-visible{outline:2px solid var(--portal-accent)}
+ .living-portal.entrance .living-portal-title{font-size:1.9cqw}.living-portal.attraction .living-portal-detail{font-size:1.5cqw}
+}
+@media(prefers-reduced-motion:reduce){.living-atmosphere>div{animation:none;opacity:.3}.living-world button,.living-world button::before,.living-enter{transition:none}}
+
+.living-classic .living-portal.attraction .living-portal-title{font-size:2.55cqw}
+.living-classic .living-light.first{background:radial-gradient(ellipse,#ffd59624,transparent 70%)}
+.living-classic .living-light.second{background:radial-gradient(ellipse,#ffeea81f,transparent 70%)}
+.living-classic-actions{position:absolute;z-index:3;bottom:max(12px,env(safe-area-inset-bottom));left:3%;right:3%;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
+.living-classic-actions button{pointer-events:auto;color:#ffefc9;border:1px solid #ffd89391;border-radius:7px;background:#332517dc;padding:11px 17px;font:700 15px DM,Arial,sans-serif;cursor:pointer;box-shadow:0 3px 8px #0005}
+.living-classic-actions button:last-child{margin-left:auto}
+.living-classic-actions button:focus-visible,.living-classic-actions button:hover{outline:2px solid #ffe4a7;outline-offset:2px;background:#5c4028}
+@media(max-aspect-ratio:4/3){.living-classic .living-viewport{inset:0 0 162px}.living-classic-actions{bottom:126px;left:12px;right:12px}.living-classic-actions button{padding:8px 12px;font-size:13px}}
+.living-tabletop .living-portal.attraction .living-portal-title{font-size:2.55cqw}
+.living-tabletop .living-light.first,.living-tabletop .living-light.second{background:radial-gradient(ellipse,#ffe7a11d,transparent 70%)}
+@media(max-width:450px){.living-classic-actions{gap:4px}.living-classic-actions button{padding:7px 8px;font-size:11px}}
+.living-playground .living-portal.attraction .living-portal-title{font-size:2.55cqw}
+.living-playground .living-light.first,.living-playground .living-light.second{background:radial-gradient(ellipse,#ffe7a11d,transparent 70%)}
+@media(max-aspect-ratio:4/3){.living-tabletop .living-viewport{inset:0 0 162px}}
+.living-strategy .living-portal.attraction .living-portal-title{font-size:2.55cqw}
+.living-strategy .living-light.first,.living-strategy .living-light.second{background:radial-gradient(ellipse,#ffe7a11d,transparent 70%)}
+@media(max-aspect-ratio:4/3){.living-playground .living-viewport{inset:0 0 162px}}
+
+.living-sports .living-portal.attraction .living-portal-title{font-size:2.55cqw}
+.living-motion .living-classic-actions button{background:#10263bdc;border-color:#81d8fe;color:#dbf7ff}
+.living-motion .living-classic-actions button:hover,.living-motion .living-classic-actions button:focus-visible{outline-color:#81d8fe;background:#224962}
+@media(max-aspect-ratio:4/3){.living-motion .living-viewport{inset:0 0 162px}}
+
+.living-sports .living-classic-actions button{background:#10263bdc;border-color:#81d8fe;color:#dbf7ff}
+@media(max-aspect-ratio:4/3){.living-sports .living-viewport{inset:0 0 162px}}
+
+.pv-route-loading{position:fixed;inset:0;display:grid;align-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 42%,#244b56,#0b1d2d);color:#e3faec;font:700 24px DM,system-ui,sans-serif;z-index:100}
+.pv-route-loading i{width:42px;height:42px;border-radius:50%;border:3px solid #8ee8d140;border-top-color:#8ee8d1;animation:pv-route-spin .8s linear infinite}
+.pv-route-loading p{font-size:15px;font-weight:400;max-width:350px}.pv-route-loading button{padding:12px 20px;background:#a9e4cb;color:#153c38;border:0;border-radius:8px;font-weight:700}
+@keyframes pv-route-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.pv-route-loading i{animation:none}}
+.living-release{align-self:center;color:#d5eddf;font:600 11px DM,Arial,sans-serif;letter-spacing:.06em;text-shadow:0 1px 5px #000;padding:0 4px}

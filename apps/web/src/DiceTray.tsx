@@ -1,4 +1,5 @@
 import React,{useEffect,useRef} from 'react';
+import {gameAudio} from './audio';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {TrayPhysics,TRAY_RADIUS,TRAY_SEGMENTS,DIE_HALF} from '../../../packages/engines/dice-tray';
@@ -17,7 +18,7 @@ export function paintDiceTray(canvas:HTMLCanvasElement,physics:TrayPhysics,theme
  const project=(v:T.Vector3)=>{const p=v.clone().project(camera);return [(p.x+1)*W/2,(1-p.y)*H/2,p.z] as const};
  const poly=(points:readonly (readonly number[])[],color:string,stroke?:string)=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=color;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(1,W/540);ctx.stroke()}};
  const p=(x:number,y:number,z:number)=>project(new T.Vector3(x,y,z));ctx.clearRect(0,0,W,H);
- const th=themeOf(theme),{rim,side,floor}=trayPalette(theme),r=TRAY_RADIUS,h=.40,o=.26;
+ const th=themeOf(theme),{rim,side,floor}=trayPalette(theme),r=TRAY_RADIUS,h=.66,o=.26;
  const vertex=(i:number,radius:number,y:number)=>{const a=(i+.5)*2*Math.PI/TRAY_SEGMENTS,rr=radius/Math.cos(Math.PI/TRAY_SEGMENTS);return p(Math.cos(a)*rr,y,Math.sin(a)*rr)};
  const circle=(radius:number,y:number)=>Array.from({length:TRAY_SEGMENTS},(_,i)=>vertex(i,radius,y));
  poly(circle(r+o,-.18),side);poly(circle(r,0),floor);
@@ -52,24 +53,25 @@ function webGLTray(canvas:HTMLCanvasElement,count:number,theme:ThemeId){
  const mesh=(geometry:T.BufferGeometry,mat:T.Material,y:number)=>{const m=new T.Mesh(geometry,mat);m.position.y=y;m.receiveShadow=true;m.castShadow=true;scene.add(m);return m};
  mesh(new T.CylinderGeometry(TRAY_RADIUS+.28,TRAY_RADIUS+.28,.25,TRAY_SEGMENTS),rim,-.15);
  mesh(new T.CylinderGeometry(TRAY_RADIUS,TRAY_RADIUS,.1,TRAY_SEGMENTS),felt,-.052);
- for(let i=0;i<TRAY_SEGMENTS;i++){const a=i*Math.PI*2/TRAY_SEGMENTS,wall=mesh(new T.BoxGeometry(.28,.50,2*(TRAY_RADIUS+.28)*Math.tan(Math.PI/TRAY_SEGMENTS)+.05),rim,.18);wall.position.x=Math.cos(a)*(TRAY_RADIUS+.14);wall.position.z=Math.sin(a)*(TRAY_RADIUS+.14);wall.rotation.y=-a}
+ for(let i=0;i<TRAY_SEGMENTS;i++){const a=i*Math.PI*2/TRAY_SEGMENTS,wall=mesh(new T.BoxGeometry(.28,.76,2*(TRAY_RADIUS+.28)*Math.tan(Math.PI/TRAY_SEGMENTS)+.05),rim,.32);wall.position.x=Math.cos(a)*(TRAY_RADIUS+.14);wall.position.z=Math.sin(a)*(TRAY_RADIUS+.14);wall.rotation.y=-a}
  const accent=new T.MeshStandardMaterial({color:th.accent,metalness:.5,roughness:.45,emissive:th.accent,emissiveIntensity:theme==='galactic'?.35:.04});
- for(let i=0;i<20;i++){const a=i*Math.PI/10,gem=mesh(new T.BoxGeometry(.09,.055,.19),accent,.455);gem.position.x=Math.cos(a)*(TRAY_RADIUS+.14);gem.position.z=Math.sin(a)*(TRAY_RADIUS+.14);gem.rotation.y=-a}
+ for(let i=0;i<20;i++){const a=i*Math.PI/10,gem=mesh(new T.BoxGeometry(.09,.055,.19),accent,.715);gem.position.x=Math.cos(a)*(TRAY_RADIUS+.14);gem.position.z=Math.sin(a)*(TRAY_RADIUS+.14);gem.rotation.y=-a}
  scene.add(new T.HemisphereLight('#fff9ef','#6e848a',2.15));const key=new T.DirectionalLight('#fff7e8',2.7);key.position.set(-3,7,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-4.5;key.shadow.camera.right=4.5;key.shadow.camera.top=4.5;key.shadow.camera.bottom=-4.5;key.shadow.normalBias=.025;key.shadow.bias=-.0005;scene.add(key,new T.AmbientLight('#ffffff',.35));
  const meshes=Array.from({length:count},()=>{const die=makeDie(DIE_HALF*2);die.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true}});scene.add(die);return die});
  return {resize,paint:(engine:TrayPhysics)=>{meshes.forEach((m,i)=>{m.position.copy(engine.bodies[i].p);m.quaternion.copy(engine.bodies[i].q)});renderer.render(scene,camera)},dispose:()=>{const materials=new Set<T.Material>();scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)}});for(const m of materials){if(m instanceof T.MeshStandardMaterial)m.bumpMap?.dispose();m.dispose()}renderer.dispose();renderer.forceContextLoss()}};
 }
 export function DiceTray({theme,count,stage,values=[],power=0,serial=0,replay,onLanded}:{theme:ThemeId;count:number;stage:DiceStage;values?:number[];power?:number;serial?:number;replay?:RollReplay|null;onLanded?:(serial:number)=>void}){
  const ref=useRef<HTMLCanvasElement>(null),gl=useRef<HTMLCanvasElement>(null),current=useRef({stage,values,power,serial,theme,replay,onLanded});current.current={stage,values,power,serial,theme,replay,onLanded};
- useEffect(()=>{const canvas=ref.current,gpu=gl.current;if(!canvas||!gpu)return;let renderer:ReturnType<typeof webGLTray>|null=null;try{renderer=webGLTray(gpu,count,theme)}catch{}const fallback=()=>{const old=renderer;renderer=null;old?.dispose();gpu.hidden=true;canvas.hidden=false;paintDiceTray(canvas,engine,theme)};const contextLost=(e:Event)=>{e.preventDefault();fallback()};gpu.addEventListener('webglcontextlost',contextLost);gpu.hidden=!renderer;canvas.hidden=!!renderer;const engine=new TrayPhysics(count);const ro=new ResizeObserver(()=>{renderer?.resize();if(!renderer)fitCanvas(canvas);if(renderer)renderer.paint(engine);else paintDiceTray(canvas,engine,theme)});ro.observe(canvas.parentElement!);let raf=0,last=0,prev:DiceStage='idle',previousSerial=-1,shakeAt=0,acc=0,played=-1,elapsed=0,landed=false,blend:{p:T.Vector3;q:T.Quaternion}[]=[];const frame=(now:number)=>{const c=current.current,dt=last?Math.min(.04,(now-last)/1000):0;last=now;const changed=c.stage!==prev||c.serial!==previousSerial;
- if(changed){if(c.stage==='idle')engine.settle(c.values);else if(c.stage==='shaking')engine.shake(Math.max(.5,c.power));else if(c.stage==='result'&&!c.replay)engine.settle(c.values);prev=c.stage;previousSerial=c.serial;acc=0}
+ useEffect(()=>{const canvas=ref.current,gpu=gl.current;if(!canvas||!gpu)return;let renderer:ReturnType<typeof webGLTray>|null=null;try{renderer=webGLTray(gpu,count,theme)}catch{}const fallback=()=>{const old=renderer;renderer=null;old?.dispose();gpu.hidden=true;canvas.hidden=false;paintDiceTray(canvas,engine,theme)};const contextLost=(e:Event)=>{e.preventDefault();fallback()};gpu.addEventListener('webglcontextlost',contextLost);gpu.hidden=!renderer;canvas.hidden=!!renderer;const engine=new TrayPhysics(count);const ro=new ResizeObserver(()=>{renderer?.resize();if(!renderer)fitCanvas(canvas);if(renderer)renderer.paint(engine);else paintDiceTray(canvas,engine,theme)});ro.observe(canvas.parentElement!);let raf=0,last=0,prev:DiceStage='idle',previousSerial=-1,shakeAt=0,acc=0,played=-1,elapsed=0,landed=false,impactIndex=0,blend:{p:T.Vector3;q:T.Quaternion}[]=[];const frame=(now:number)=>{const c=current.current,dt=last?Math.min(.04,(now-last)/1000):0;last=now;const changed=c.stage!==prev||c.serial!==previousSerial;
+ if(changed){if(c.stage==='idle')engine.settle(c.values);else if(c.stage==='shaking'){engine.shake(Math.max(.5,c.power));shakeAt=now;}else if(c.stage==='result'&&!c.replay)engine.settle(c.values);prev=c.stage;previousSerial=c.serial;acc=0}
  const replaying=!!c.replay&&(c.stage==='rolling'||c.stage==='result');
  let paint=changed;
- if(replaying){if(played!==c.serial){played=c.serial;elapsed=c.stage==='result'?c.replay!.durationMs:-150;landed=false;blend=engine.bodies.map(b=>({p:b.p.clone(),q:b.q.clone()}))}
+ if(replaying){if(played!==c.serial){played=c.serial;elapsed=c.stage==='result'?c.replay!.durationMs:-150;landed=false;impactIndex=c.stage==='result'?(c.replay!.impacts?.length??0):0;blend=engine.bodies.map(b=>({p:b.p.clone(),q:b.q.clone()}))}
   if(!landed){if(!document.hidden)elapsed+=dt*1000;replayPose(c.replay!,Math.max(0,elapsed),engine.bodies);
    if(elapsed<0){const t=Math.max(0,Math.min(1,(elapsed+150)/150));engine.bodies.forEach((b,i)=>{b.p.lerpVectors(blend[i].p,b.p,t);b.q.copy(blend[i].q.clone().slerp(b.q,t))})}
+   const impacts=c.replay!.impacts??[];while(impactIndex<impacts.length&&impacts[impactIndex].at<=elapsed){const hit=impacts[impactIndex++];if(elapsed-hit.at<130)gameAudio.impact(hit.kind,hit.strength)}
    if(elapsed>=c.replay!.durationMs){landed=true;c.onLanded?.(c.serial)}paint=true}
- }else if(c.stage==='shaking'||c.stage==='rolling'){if(now-shakeAt>170){engine.shake(Math.max(.35,c.power));shakeAt=now}acc+=dt;while(acc>=1/120){engine.step(1/120);acc-=1/120}paint=true}
+ }else if(c.stage==='shaking'||c.stage==='rolling'){if(now-shakeAt>245){engine.shake(Math.max(.35,c.power));shakeAt=now}acc+=dt;while(acc>=1/120){engine.step(1/120,hit=>gameAudio.impact(hit.kind,hit.strength));acc-=1/120}paint=true}
  if(paint){if(renderer){try{renderer.paint(engine)}catch{fallback()}}else paintDiceTray(canvas,engine,c.theme)}
  raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame);return()=>{cancelAnimationFrame(raf);ro.disconnect();gpu.removeEventListener('webglcontextlost',contextLost);renderer?.dispose()}},[count,theme]);
  const label=stage==='result'?'Hasil dadu '+values.join(' dan '):stage==='rolling'?'Dadu sedang dilempar':stage==='shaking'?'Dadu sedang dikocok':'Arena dadu siap';

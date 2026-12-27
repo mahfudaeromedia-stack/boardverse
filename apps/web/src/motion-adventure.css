@@ -1,0 +1,11 @@
+.adventure-input{position:absolute;inset:0;touch-action:none;z-index:0}
+.adventure-progress{position:absolute;top:19%;left:50%;transform:translateX(-50%);display:grid;gap:3px;width:min(310px,72vw);text-align:center;color:#fff4cd;text-shadow:0 2px 5px #000;pointer-events:none;font-weight:700}
+.adventure-progress meter{width:100%;height:12px}
+.adventure-level{display:flex;align-items:center;justify-content:space-between}.adventure-level select{padding:8px;background:#153642;color:#eef8f0;border:1px solid #91cdd0;border-radius:6px}
+.drum-chart{position:absolute;left:50%;top:20%;bottom:19%;transform:translateX(-50%);width:min(72vw,650px);display:grid;grid-template-columns:repeat(4,1fr);perspective:600px;z-index:1}
+.drum-lane{position:relative;overflow:hidden;border-right:1px solid color-mix(in srgb,var(--lane) 40%,transparent);background:linear-gradient(transparent,color-mix(in srgb,var(--lane) 17%,transparent));border-bottom:3px solid var(--lane)}
+.drum-lane:after{content:"";position:absolute;left:0;right:0;top:88%;height:2px;background:var(--lane);box-shadow:0 0 14px var(--lane);pointer-events:none}
+.drum-note{position:absolute;left:10%;width:80%;height:13px;border-radius:7px;background:var(--lane);box-shadow:0 0 10px var(--lane);transform:translateY(-50%)}
+.sport-game .drum-lane button{position:absolute;top:90%;left:4%;width:92%;padding:4px;font-size:clamp(10px,1.4vw,16px);border-color:var(--lane);background:#16334ae8;z-index:1;min-height:32px}.drum-lane button small{display:block;color:var(--lane);line-height:1;font-size:10px}
+.adventure-drum .sport-live-hint{bottom:8px}.adventure-drum .sport-message{top:12%}
+@media(max-width:650px){.drum-chart{width:94vw;bottom:21%;top:25%}.adventure-progress{top:22%}.adventure-level{gap:5px}.adventure-racer .sport-live-hint input{width:100px}}
