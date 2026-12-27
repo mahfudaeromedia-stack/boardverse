@@ -1,3 +1,4 @@
+import {MotionLab} from './MotionLab';
 import {GameSettings} from './GameSettings';
 import {MotionGame,MotionControllerApp,type MotionGameId} from './MotionGames';
 import {useFlatCamera} from './flat-camera';
@@ -28,11 +29,13 @@ import {PropertyUI} from './PropertyUI';
 import {ModelIcon,LiveDie,BrandMark,LivePreview,ArtPhoto} from './GameArt';
 import {money} from '../../../packages/games/boards';
 import {preloadPropertyArt,preloadSpecialArt} from '../../../packages/engines/property-art';
+import {landingEffects} from '../../../packages/game-core/classic-events';
 import {gameAudio,readAudio} from './audio';
 import {readQuality,fitCanvas,type GraphicsQuality} from '../../../packages/engines/graphics';
 import {VictoryScene,captureTheme} from './Celebrations';
 import './style.css';
 import './playverse.css';
+import './foundation.css';
 import {WorldMenu} from './PlayverseWorld';
 const pause=holdVisible;
 configurePropertyArt(recoveryAssets);
@@ -66,7 +69,7 @@ function App(){
  const receiptConfirm=useRef<((w:Wallet[])=>void)|null>(null);
  const [profiles,setProfiles]=useState(initialProfiles),[payment,setPayment]=useState<'manual'|'auto'>('manual'),[cinematic,setCinematic]=useState<'full'|'quick'|'off'>('full');
  const [homeSelection,setHomeSelection]=useState<GameId>('snakes');
- const [screen,setScreen]=useState<'home'|'lobby'|'setup'|'game'|'modern'|'motion'>('home');
+ const [screen,setScreen]=useState<'home'|'lobby'|'setup'|'game'|'modern'|'motion'|'lab'>('home');
  const [motionMode,setMotionMode]=useState<MotionGameId>('rhythm');
  const [game,setGame]=useState<GameId>('ludo'),[theme,setTheme]=useState<ThemeId>('royal'),[players,setPemain]=useState(4),[mode,setMode]=useState<'local'|'ai'>('ai'),[view,setView]=useState<'2D'|'3D'>('3D'),[cycles,setCycles]=useState(1),[rules,setRules]=useState<'basic'|'advanced'>('basic'),[auction,setAuction]=useState(false),[camera,setCamera]=useState<'player'|'all'>('all');
  const [state,setState]=useState<State|null>(null),[saved,setSaved]=useState<State|undefined>(),[settings,setSettings]=useState(false),[history,setHistory]=useState(false),[rolling,setRolling]=useState(false),[reset,setReset]=useState(0),[notice,setNotice]=useState(''),[audioLevels,setAudioLevels]=useState(readAudio),[quality,setQuality]=useState(readQuality),[captureNotice,setCaptureNotice]=useState<{title:string;detail:string}|null>(null);
@@ -83,6 +86,7 @@ function App(){
  useEffect(()=>{if(screen==='game')void preparePhysics().catch(()=>{})},[screen]);
  const dispatch=async(input:Action|{type:'physical-roll';power?:number;direction?:[number,number]})=>{
   if(!state||busyRef.current||cameraMovingRef.current||!ready)return;
+  if(input.type!=='finish'&&document.querySelector('.pv-end-consent'))return;
   const before=state;
   if(input.type==='physical-roll'&&before.phase!=='roll')return;
   if(input.type!=='physical-roll'&&applyAction(before,input)===before)return;
@@ -102,15 +106,17 @@ function App(){
    for(const step of planTurn(before,a,next)){
     const target=applyVisualStep(frame,step),from=piecePositions(frame).find(p=>p.player===step.player&&p.piece===step.piece)!,to=piecePositions(target).find(p=>p.player===step.player&&p.piece===step.piece)!;
     report(step.message);
+    if(step.kind==='capture')gameAudio.play('capture');
     if(step.kind==='capture'&&before.config.cinematic!=='off'&&a.type==='move'){
-     const mode=before.config.cinematic==='quick'?'quick':'full';setCaptureNotice({title:captureTheme(before.config.theme),detail:actor+' memulangkan pion '+before.players[step.player].name});gameAudio.play('capture');await animateVisible(mode==='full'?1800:650,f=>motionSink.current?.(frame,undefined,{attacker:before.active,attackerPiece:a.piece,victim:step.player,victimPiece:step.piece,progress:f,mode}));motionSink.current?.(frame);setCaptureNotice(null);
+     const mode=before.config.cinematic==='quick'?'quick':'full';setCaptureNotice({title:captureTheme(before.config.theme),detail:actor+' memulangkan pion '+before.players[step.player].name});await animateVisible(mode==='full'?1800:650,f=>motionSink.current?.(frame,undefined,{attacker:before.active,attackerPiece:a.piece,victim:step.player,victimPiece:step.piece,progress:f,mode}));motionSink.current?.(frame);setCaptureNotice(null);
     }
     const route=step.kind==='snake'?(before.config.theme==='jungle'?approvedSnakeCurve:snakeCurve)(from,to):[from,to];
     if(step.kind==='ladder'||step.kind==='snake'){gameAudio.play(step.kind);await pause(350);}
     await animateVisible(step.duration,f=>{const t=smoothstep(f),index=t*(route.length-1),i=Math.floor(index),j=Math.min(i+1,route.length-1),u=index-i,lift=step.kind==='snake'||step.kind==='ladder'?.32*Math.sin(f*Math.PI)**.35:(step.kind==='capture'?.85:.21)*Math.sin(f*Math.PI);motionSink.current?.(frame,{player:step.player,piece:step.piece,x:route[i].x+(route[j].x-route[i].x)*u,y:route[i].y+(route[j].y-route[i].y)*u,lift})});
-    frame=target;motionSink.current?.(frame);setVisual(frame);if(step.kind==='step')gameAudio.play('step');
+    frame=target;motionSink.current?.(frame);setVisual(frame);if(step.kind==='step'){if(before.config.game==='ludo'&&a.type==='move'&&before.players[before.active].pieces[a.piece]===-1&&step.position===0)gameAudio.play('launch');else gameAudio.play('step');}
     await pause(step.kind==='step'?95:300);
    }
+   for(const effect of landingEffects(before,a,next))if(effect!=='launch')gameAudio.play(effect);
    const stepped=planTurn(before,a,next);
    const firstOld=next.log.indexOf(before.log[0]);const events=next.log.slice(0,firstOld<0?3:firstOld).filter(v=>!v.includes(' melempar '));
    const latest=events[0];
@@ -119,7 +125,7 @@ function App(){
    const summary=before.config.game==='snakes'&&a.type==='roll'&&before.players[before.active].pieces[0]+sum(dice)>100?'Harus tepat di garis akhir · tetap di petak '+before.players[before.active].pieces[0]:next.phase==='select'?'Select highlighted pawn':last&&(last.kind==='ladder'||last.kind==='snake')?last.message:latest|| (finish?'Tiba · '+finish:!stepped.length&&a.type==='roll'?'Tidak ada langkah sah':'Langkah selesai');
    report(summary+(next.phase==='roll'&&next.active===before.active?' · Lempar lagi':''));
    await pause(a.type==='roll'||stepped.length?750:300);
-   if(before.config.game==='property'&&next.transactions?.length){gameAudio.play('payment');setReceipt({before,after:next,transactions:next.transactions,id:Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(36)).join("-")});const wallets=await new Promise<Wallet[]>(resolve=>{receiptConfirm.current=resolve});next.players.forEach((p,i)=>p.wallet=wallets[i]);receiptConfirm.current=null;setReceipt(null);setRoomRequest(null);setRemotePayment(null)}
+   if(before.config.game==='property'&&next.transactions?.length){setReceipt({before,after:next,transactions:next.transactions,id:Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(36)).join("-")});const wallets=await new Promise<Wallet[]>(resolve=>{receiptConfirm.current=resolve});next.players.forEach((p,i)=>p.wallet=wallets[i]);receiptConfirm.current=null;setReceipt(null);setRoomRequest(null);setRemotePayment(null)}
    setState(next);setVisual(null);if(next.active!==before.active)setResult(null);if(next.phase==='done')gameAudio.play('victory');
   }catch(e){setReplay(null);setResult(null);setNotice(e instanceof Error?e.message:'Lemparan tidak dapat diproses. Coba kembali.')}finally{setCaptureNotice(null);setRolling(false);setRevealing(false);busyRef.current=false;setBusy(false)}
  };
@@ -130,7 +136,7 @@ function App(){
   if(busyRef.current||cameraMovingRef.current||!ready||settings||history||c.seat!==actor||state.players[c.seat]?.bot)return;
   if(c.turn!==state.turn||c.phase!==state.phase||c.epoch!==actionEpoch.current)return;
   if(c.kind==='shake'&&state.phase==='roll'){host.setOpen(false);setShake(c.power??0);if(shakeTimer.current)clearTimeout(shakeTimer.current);shakeTimer.current=setTimeout(()=>setShake(0),1100);return}
-  if(c.kind==='roll'){host.setOpen(false);roll(c.power,c.direction)}else if(c.kind==='action'&&c.action&&c.action.type!=='roll'&&c.action.type!=='trade')void dispatch(c.action)
+  if(c.kind==='roll'){host.setOpen(false);roll(c.power,c.direction)}else if(c.kind==='action'&&c.action&&c.action.type!=='roll'&&c.action.type!=='trade'&&c.action.type!=='finish')void dispatch(c.action)
  });
  useEffect(()=>{if(!state||screen!=='game'||!(state.phase==='auction'?state.players[state.auction!.bidder].bot:state.players[state.active].bot)||busy||cameraMoving||settings||history||!ready)return;const id=setTimeout(()=>{if(state.phase==='roll'){const p=state.players[state.active];if(p.jailed&&p.held?.length)void dispatch({type:'jail',method:'card'});else roll()}else if(state.phase==='select'){const m=legalMoves(state);if(m.length)void dispatch({type:'move',piece:m[0]})}else if(state.phase==='buy')void dispatch({type:'buy',accept:state.players[state.active].cash>500});else if(state.phase==='develop')void dispatch({type:'develop',accept:false});else if(state.phase==='card')void dispatch({type:'ack',keep:true});else if(state.phase==='free')void dispatch({type:'access',tile:1});else if(state.phase==='auction')void dispatch({type:'bid',amount:state.auction!.bid<80&&state.players[state.auction!.bidder].cash>state.auction!.bid+10?state.auction!.bid+10:0});else if(state.phase==='debt'){const candidates:Action[]=Object.keys(state.owners).map(Number).filter(i=>state.owners[i]===state.active).flatMap(tile=>[{type:'asset',tile,operation:'sellBuilding'},{type:'asset',tile,operation:'mortgage'},{type:'asset',tile,operation:'sell'}] as Action[]);const action=candidates.find(a=>applyAction(state,a)!==state);void dispatch(action??{type:'bankrupt'})}},state.phase==='card'?3000:800);return()=>clearTimeout(id)},[state,screen,busy,cameraMoving,settings,history,ready]);
  const choose=(g:GameId)=>{setHomeSelection(g);setGame(g);setTheme(defaultTheme[g]);setPemain(4);setScreen('setup')};
@@ -138,7 +144,7 @@ function App(){
  const resume=()=>{if(saved){setReplay(null);setReady(false);setResult(null);setVisual(null);setState(saved);setView(saved.config.view);setCamera(saved.config.camera??'all');setCinematic(saved.config.cinematic??'full');setPayment(saved.config.payment??'manual');setScreen('game');host.resume()}};
  useEffect(()=>{if(screen==='game'&&state&&(state.config.view!==view||state.config.camera!==camera))setState(s=>s?{...s,config:{...s.config,view,camera}}:s)},[screen,view,camera,state?.config.view,state?.config.camera]);
  const fullscreen=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else setNotice('Mode layar penuh tidak didukung browser ini.')}catch{setNotice('Aktifkan layar penuh melalui browser.')}};
- const back=()=>{if(busyRef.current)return;host.close();setShake(0);setReplay(null);setRevealing(false);if(shakeTimer.current)clearTimeout(shakeTimer.current);if(timer.current)clearTimeout(timer.current);setRolling(false);setScreen('home');setHistory(false)};
+ const back=()=>{if(busyRef.current)return;gameAudio.stopVictory();host.close();setShake(0);setReplay(null);setRevealing(false);if(shakeTimer.current)clearTimeout(shakeTimer.current);if(timer.current)clearTimeout(timer.current);setRolling(false);setScreen('home');setHistory(false)};
  const activeTheme=themeOf(screen==='game'&&state?state.config.theme:theme);const p=state?.players[state.active];
  useEffect(()=>gameAudio.setTheme(activeTheme.id,screen==='game'||screen==='home'||screen==='modern'),[activeTheme.id,screen]);
  const canAct=!!state&&!p?.bot&&!busy&&!cameraMoving&&ready;
@@ -147,14 +153,15 @@ function App(){
  let pending=state&&state.pending!==null?propertyTiles(state.config.theme)[state.pending]:null;
  return <main className={'app '+screen+' theme-'+activeTheme.id+(screen==='game'&&state?.config.game==='ludo'?' ludo-table':'')} style={{'--theme-accent':activeTheme.accent,'--theme-dark':activeTheme.dark,'--theme-ground':activeTheme.ground,'--theme-sky':activeTheme.sky,'--scene-art':sceneArt(activeTheme.id)} as React.CSSProperties}>
  {screen==='home'&&<WorldMenu mode="home" onClassic={()=>setScreen('lobby')} onMotion={()=>setScreen('modern')} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
- {screen==='modern'&&<WorldMenu mode="lobby" onBack={()=>setScreen('home')} onChoose={m=>{setMotionMode(m);setScreen('motion')}} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
- {screen==='motion'&&<MotionGame mode={motionMode} onBack={()=>setScreen('modern')} onHome={()=>setScreen('home')} musicVolume={audioLevels.music} sfxVolume={audioLevels.sfx} ambientVolume={audioLevels.ambient}/>}
+ {screen==='modern'&&<WorldMenu mode="lobby" onBack={()=>setScreen('home')} onChoose={m=>{setMotionMode(m);setScreen('motion')}} onLab={()=>setScreen('lab')} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
+ {screen==='lab'&&<MotionLab onBack={()=>setScreen('modern')}/>}
+ {screen==='motion'&&<MotionGame mode={motionMode} onBack={()=>setScreen('modern')} onHome={()=>setScreen('home')} musicVolume={audioLevels.music*audioLevels.master} sfxVolume={audioLevels.sfx*audioLevels.master} ambientVolume={audioLevels.ambient*audioLevels.master} victoryVolume={audioLevels.victory*audioLevels.master}/>}
  {screen==='lobby'&&<><header className="lobby-header"><button className="icon-carved lobby-home" onClick={()=>setScreen('home')} aria-label="Back to Home">⌂</button><BrandMark/><div className="utility"><button className="icon-carved" onClick={fullscreen} aria-label="Fullscreen" title="Fullscreen">⛶</button><button className="icon-carved" onClick={()=>setSettings(true)} aria-label="Settings">⚙</button></div></header>
  <section className="world-picker" aria-label="Select game">
  <img className="world-art" src="/worlds.png" alt="" />
  <div className="world-selectors">{gameIds.map(g=><button key={g} aria-pressed={homeSelection===g} className={'world-gate gate-'+g+(homeSelection===g?' selected':'')} onClick={()=>setHomeSelection(g)}><span>{games[g].name}</span><small>{g==='property'?'Indonesia':g==='snakes'?'Jungle Expedition':'Royal Kingdom'}</small></button>)}</div>
  </section>
- <div className="lobby-dock"><div className="dock-left">{saved&&saved.phase!=='done'&&<button className="dock-artifact saved-artifact" onClick={resume}><ModelIcon kind="history" theme="royal"/><span>Resume game</span></button>}</div><button className="physical-button home-play" onClick={()=>choose(homeSelection)} aria-label={'Play '+games[homeSelection].name}><LiveDie/><span className="roll-label">PLAY</span></button><div className="dock-right"><button className="dock-artifact invite-artifact" onClick={()=>location.assign("?join=")}><ModelIcon kind="room-invite" theme="royal"/><span>Join room</span></button><span className="build-stamp">0.6.5</span></div></div></>}
+ <div className="lobby-dock"><div className="dock-left">{saved&&saved.phase!=='done'&&<button className="dock-artifact saved-artifact" onClick={resume}><ModelIcon kind="history" theme="royal"/><span>Resume game</span></button>}</div><button className="physical-button home-play" onClick={()=>choose(homeSelection)} aria-label={'Play '+games[homeSelection].name}><LiveDie/><span className="roll-label">PLAY</span></button><div className="dock-right"><button className="dock-artifact invite-artifact" onClick={()=>location.assign("?join=")}><ModelIcon kind="room-invite" theme="royal"/><span>Join room</span></button><span className="build-stamp">0.6.6</span></div></div></>}
  {screen==='setup'&&<><header className="page-header"><button className="icon-carved" onClick={back} aria-label="Back">‹</button><div className="game-name"><strong>{games[game].name}</strong><small>{activeTheme.name}</small></div><div className="utility"><button className="icon-carved" onClick={fullscreen} aria-label="Fullscreen">⛶</button><button className="icon-carved" onClick={()=>setSettings(true)} aria-label="Settings">⚙</button></div></header>
  <div className="setup-layout"><div className="setup-players">{Array.from({length:players},(_,i)=><div key={i} style={{'--player-color':['#d74d40','#3e90d6','#42a769','#e9b637','#9a68ce','#e38036'][game==='property'?profiles[i].color:game==='ludo'&&players===2?i*2:i]} as React.CSSProperties}><ModelIcon kind="pawn" theme={theme} color={['#d74d40','#3e90d6','#42a769','#e9b637','#9a68ce','#e38036'][game==='property'?profiles[i].color:game==='ludo'&&players===2?i*2:i]} id={game==='property'?profiles[i].token:i}/><span>{game==='property'&&profiles[i].name.trim()?profiles[i].name:(mode==='ai'&&i===0?'Anda':'Pemain '+(i+1))}</span></div>)}</div><section className={'theme-preview preview-'+game}><div className="preview-art"><LivePreview game={game} theme={theme} players={players} view={view} quality={quality} profiles={game==='property'?profiles:undefined}/></div><div className="preview-caption"><h2>{activeTheme.name}</h2><p>{activeTheme.sub}</p></div></section>
  <section className="setup-panel"><div className="setup-scroll"><h2>Game setup</h2>
@@ -176,7 +183,7 @@ function App(){
  {history&&<aside className="history-sheet parchment"><button className="close" onClick={()=>setHistory(false)}>×</button><h2>Game history</h2>{state.log.map((v,i)=><p key={i}>{v}</p>)}</aside>}</>}
  {host.open&&state&&screen==='game'&&<HostPanel host={host} state={state}/>}
  {notice&&<div className="notice">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
- {settings&&<GameSettings theme={activeTheme} screen={screen==='home'||screen==='modern'||screen==='motion'?'lobby':screen} view={view} camera={camera} quality={quality} audio={audioLevels} cinematic={cinematic} showCinematic={screen==='lobby'||(screen==='game'?state?.config.game==='ludo':game==='ludo')} roomCode={host.room?.code} connected={host.clients.filter(c=>c.online).length}
+ {settings&&<GameSettings theme={activeTheme} screen={screen==='home'||screen==='modern'||screen==='motion'||screen==='lab'?'lobby':screen} view={view} camera={camera} quality={quality} audio={audioLevels} cinematic={cinematic} showCinematic={screen==='lobby'||(screen==='game'?state?.config.game==='ludo':game==='ludo')} roomCode={host.room?.code} connected={host.clients.filter(c=>c.online).length}
  onView={v=>{setView(v);if(screen==='game')setState(s=>s?{...s,config:{...s.config,view:v}}:s)}} onCamera={v=>{setCamera(v);setState(s=>s?{...s,config:{...s.config,camera:v}}:s);setReset(n=>n+1)}} onReset={()=>{setReset(n=>n+1);setSettings(false)}} onFullscreen={fullscreen} onQuality={qualityChange} onAudio={(key,value)=>setAudioLevels(v=>({...v,[key]:value}))} onCinematic={m=>{setCinematic(m);setState(s=>s?{...s,config:{...s.config,cinematic:m}}:s)}} onDevice={()=>{setSettings(false);if(screen==='game')host.setOpen(true);else location.assign('?join=')}} onClose={()=>setSettings(false)}/>}
  </main>
 }

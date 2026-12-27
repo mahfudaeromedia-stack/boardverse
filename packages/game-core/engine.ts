@@ -1,3 +1,4 @@
+import {recordFinance} from './financial';
 import {startingWallet} from './wallet';
 import {initProperty,propertyAction} from './property';
 import {type Action,type Config,type State,type Player,type Color} from './types';
@@ -20,19 +21,19 @@ function end(s:State){if(s.winner!==null){s.phase='done';return}if(!s.extra){s.a
 function win(s:State,p:Player){s.winner=p.id;note(s,p.name+' menang!');end(s)}
 export function applyAction(state:State,action:Action):State{
  if(state.phase==='done')return state;
- if(state.config.game==='property')return propertyAction(state,action);
- const s:State=structuredClone(state);const p=s.players[s.active];const g=s.config.game;
+ if(state.config.game==='property'){const next=propertyAction(state,action);if(next!==state)recordFinance(state,next);return next}
+ const s:State=structuredClone(state);const stats=(s.statistics??={})[s.active]??=((s.statistics??={})[s.active]={rolls:0,snakes:0,ladders:0,captures:0,launches:0});const p=s.players[s.active];const g=s.config.game;
  if(action.type==='roll'){
   if(s.phase!=='roll'||action.dice.length!==diceCount(s)||action.dice.some(n=>!Number.isInteger(n)||n<1||n>6))return state;
-  s.dice=action.dice;const d=sum(s.dice);s.extra=g==='property'?d===12:d===6;note(s,p.name+' melempar '+s.dice.join(' + '));
+  stats.rolls++;s.dice=action.dice;const d=sum(s.dice);s.extra=g==='property'?d===12:d===6;note(s,p.name+' melempar '+s.dice.join(' + '));
   if(g==='ludo'){s.sixes=d===6?s.sixes+1:0;if(s.sixes===3){s.extra=false;note(s,'Tiga kali enam: giliran berakhir');end(s);return s} s.phase='select';if(!legalMoves(s).length){note(s,'Tidak ada langkah sah');end(s)}return s}
-  if(g==='snakes'){const next=p.pieces[0]+d;if(next<=100){p.pieces[0]=next;const target=ladders[next]??snakes[next];if(target){p.pieces[0]=target;note(s,(target>next?'Tangga ':'Ular ')+next+' → '+target)}}else note(s,'Harus tepat di petak akhir');if(p.pieces[0]===100)win(s,p);else end(s);return s}
+  if(g==='snakes'){const next=p.pieces[0]+d;if(next<=100){p.pieces[0]=next;const target=ladders[next]??snakes[next];if(target){if(target>next)stats.ladders++;else stats.snakes++;p.pieces[0]=target;note(s,(target>next?'Tangga ':'Ular ')+next+' → '+target)}}else note(s,'Harus tepat di petak akhir');if(p.pieces[0]===100)win(s,p);else end(s);return s}
   return state;
  }
  if(action.type==='move'){
   if(!legalMoves(s).includes(action.piece))return state;
-  const old=p.pieces[action.piece],next=old<0?0:old+sum(s.dice);p.pieces[action.piece]=next;
-  if(next<=50){const global=(playerSeat(s.players.length,p.id)*13+next)%52;if(!safe.has(global)){for(const other of s.players){if(other.id===p.id)continue;other.pieces=other.pieces.map(v=>v>=0&&v<=50&&(playerSeat(s.players.length,other.id)*13+v)%52===global?-1:v)}}}
+  const old=p.pieces[action.piece],next=old<0?0:old+sum(s.dice);p.pieces[action.piece]=next;if(old<0)stats.launches++;
+  if(next<=50){const global=(playerSeat(s.players.length,p.id)*13+next)%52;if(!safe.has(global)){for(const other of s.players){if(other.id===p.id)continue;other.pieces=other.pieces.map(v=>{if(v>=0&&v<=50&&(playerSeat(s.players.length,other.id)*13+v)%52===global){stats.captures++;return -1}return v})}}}
   if(p.pieces.every(n=>n===56))win(s,p);else end(s);return s
  }
  return state;
