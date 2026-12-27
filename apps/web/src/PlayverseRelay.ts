@@ -25,8 +25,9 @@ export function useMotionRelay(role:'host'|'controller',enabled:boolean,code:str
   if(value.type==='motion'){
    // Do not discard a gesture edge because one polling transport request is still in flight.
    // Continuous samples may be coalesced; keep a bounded FIFO of directional events.
-   if(s.sendBusy){if(value.direction||value.slash){if(s.queued.length<8)s.queued.push(value)}else{const last=s.queued.at(-1);if(last&&!last.direction&&!last.slash)s.queued[s.queued.length-1]=value;else if(s.queued.length<8)s.queued.push(value)}return}
-   const pump=(v:any)=>{if(!s.alive)return;s.sendBusy=true;void roomApi('motion',{...s.room,role,...v}).catch(()=>{}).finally(()=>{s.sendBusy=false;const next=s.queued.shift();if(next)pump(next)})};pump(value);return
+   value={...value,queuedAt:performance.now()};
+   if(s.sendBusy){s.queued=s.queued.filter(e=>performance.now()-e.queuedAt<220);if(value.direction||value.slash){if(s.queued.length>=8)s.queued.shift();s.queued.push(value)}else{const last=s.queued.at(-1);if(last&&!last.direction&&!last.slash)s.queued[s.queued.length-1]=value;else if(s.queued.length<8)s.queued.push(value)}return}
+   const pump=(v:any)=>{if(!s.alive)return;s.sendBusy=true;void roomApi('motion',{...s.room,role,...v}).catch(()=>{}).finally(()=>{s.sendBusy=false;s.queued=s.queued.filter(e=>performance.now()-e.queuedAt<220);const next=s.queued.shift();if(next)pump(next)})};pump(value);return
   }
   void roomApi(value.type,{...s.room,role,...value}).catch(()=>{})
  };
