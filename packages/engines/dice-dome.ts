@@ -1,0 +1,4 @@
+// Shared dome cage coordinates, centimetre-independent world units. The roof
+// begins above the felt/rim and is an elliptical hemisphere, not a Y clamp.
+export const DOME_RADIUS=3.15,DOME_BASE=.72,DOME_HEIGHT=3.65,DOME_STEPS=40,DOME_RINGS=14;
+export function domeMesh(){const vertices:number[]=[],indices:number[]=[];for(let j=0;j<DOME_RINGS;j++){const t=j*Math.PI/(2*DOME_RINGS),r=DOME_RADIUS*Math.cos(t),y=DOME_BASE+DOME_HEIGHT*Math.sin(t);for(let i=0;i<DOME_STEPS;i++){const a=2*Math.PI*i/DOME_STEPS;vertices.push(r*Math.cos(a),y,r*Math.sin(a));}}const top=vertices.length/3;vertices.push(0,DOME_BASE+DOME_HEIGHT,0);for(let j=0;j<DOME_RINGS;j++)for(let i=0;i<DOME_STEPS;i++){const a=j*DOME_STEPS+i,b=j*DOME_STEPS+(i+1)%DOME_STEPS;if(j===DOME_RINGS-1)indices.push(a,b,top);else{const c=a+DOME_STEPS,d=b+DOME_STEPS;indices.push(a,b,c,c,b,d)}}return {vertices:new Float32Array(vertices),indices:new Uint32Array(indices)};}

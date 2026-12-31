@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-export type Room={code:string;token:string};
+export type Room={code:string;token:string;seat?:string};
 export async function roomApi<R>(route:string,payload:unknown):Promise<R>{
  const response=await fetch('/api/boardverse/motion/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store',signal:AbortSignal.timeout(4500)});
  if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Motion server unavailable. Use the Node server / Codespaces URL, not a static-only deployment.');
@@ -22,6 +22,13 @@ export function useMotionRelay(role:'host'|'controller',enabled:boolean,code:str
  const send=(value:any)=>{
   const s=ref.current;if(!s||!s.alive)return;
   if(s.ws?.readyState===WebSocket.OPEN&&!s.polling){s.ws.send(JSON.stringify(value));return}
+  if(value.type==='spin-action'){
+   // Preserve launcher and skill edges on HTTP fallback; heartbeats are coalesced.
+   if(s.queued.length>=12)s.queued=s.queued.filter(e=>e.action!=='heartbeat').slice(-10);
+   if(value.action==='heartbeat'&&s.queued.some(e=>e.action==='heartbeat'))return;
+   s.queued.push(value);if(s.sendBusy)return;
+   const pump=()=>{if(!s.alive||!s.queued.length){s.sendBusy=false;return}const v=s.queued.shift();s.sendBusy=true;void roomApi('spin-action',{...s.room,role,...v}).catch(()=>{}).finally(pump)};pump();return;
+  }
   if(value.type==='motion'){
    // Do not discard a gesture edge because one polling transport request is still in flight.
    // Continuous samples may be coalesced; keep a bounded FIFO of directional events.

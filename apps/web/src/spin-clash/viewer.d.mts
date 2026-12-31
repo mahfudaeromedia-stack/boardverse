@@ -1,0 +1,1 @@
+export function mountSpinClash(root:HTMLElement,options:{onBack:()=>void;onPhoneMode:(on:boolean)=>void;onState:(state:any)=>void;sfxVolume:number}):{phoneAction:(slot:number,action:string,power:number,angle:number)=>void;state:()=>void;releaseSeat:(slot:number)=>void;dispose:()=>void};

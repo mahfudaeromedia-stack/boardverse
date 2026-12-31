@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {faceNormals} from './model-controls';
 import {DIE_HALF,TRAY_RADIUS,TRAY_SEGMENTS,faceUp,type DieBody,type DiceImpactKind} from './dice-tray';
+import {domeMesh,DOME_BASE} from './dice-dome';
 import type RAPIER from '@dimforge/rapier3d-compat';
 export type ReplayImpact={at:number;kind:DiceImpactKind;strength:number};
 export type RollReplay={frames:number[][];stepMs:number;durationMs:number;impacts?:ReplayImpact[]};
@@ -20,9 +21,10 @@ export async function physicalRoll(count:1|2,impulse:RollImpulse={},rng=secureRa
  const fixed=(x:number,y:number,z:number,hx:number,hy:number,hz:number)=>world.createCollider(material(hx,hy,hz).setTranslation(x,y,z));
  const floor=fixed(0,-.3,0,TRAY_RADIUS+.3,.3,TRAY_RADIUS+.3).handle;const walls=new Map<number,{x:number;z:number}>();
  // Tangential walls form a circular 40-sided bowl, aligned with the rendered rim.
- for(let i=0;i<TRAY_SEGMENTS;i++){const a=i*Math.PI*2/TRAY_SEGMENTS,r=TRAY_RADIUS+.14,half=(TRAY_RADIUS+.28)*Math.tan(Math.PI/TRAY_SEGMENTS)+.025;walls.set(world.createCollider(material(.14,3,half).setTranslation(Math.cos(a)*r,3,Math.sin(a)*r).setRotation({x:0,y:-Math.sin(a/2),z:0,w:Math.cos(a/2)})).handle,{x:Math.cos(a),z:Math.sin(a)})}
+ for(let i=0;i<TRAY_SEGMENTS;i++){const a=i*Math.PI*2/TRAY_SEGMENTS,r=TRAY_RADIUS+.14,half=(TRAY_RADIUS+.28)*Math.tan(Math.PI/TRAY_SEGMENTS)+.025;walls.set(world.createCollider(material(.14,DOME_BASE/2,half).setTranslation(Math.cos(a)*r,DOME_BASE/2,Math.sin(a)*r).setRotation({x:0,y:-Math.sin(a/2),z:0,w:Math.cos(a/2)})).handle,{x:Math.cos(a),z:Math.sin(a)})}
+ const cage=domeMesh(),roof=world.createCollider(R.ColliderDesc.trimesh(cage.vertices,cage.indices).setFriction(.22).setRestitution(.50)).handle;
  const power=Math.max(0,Math.min(1,Number.isFinite(impulse.power)?impulse.power!:.55));
- const velocity=()=>{const angle=rng()*Math.PI*2,speed=3.1+power*2+rng()*1.5;const dir=impulse.direction??[0,0];return {x:Math.cos(angle)*speed+T.MathUtils.clamp(dir[0],-1,1)*power,y:2.1+power*1.6+rng(),z:Math.sin(angle)*speed+T.MathUtils.clamp(dir[1],-1,1)*power}};
+ const velocity=()=>{const angle=rng()*Math.PI*2,speed=3.1+power*2+rng()*1.5;const dir=impulse.direction??[0,0];return {x:Math.cos(angle)*speed+T.MathUtils.clamp(dir[0],-1,1)*power,y:5.4+power*4.4+rng()*.75,z:Math.sin(angle)*speed+T.MathUtils.clamp(dir[1],-1,1)*power}};
  const spin=()=>{const theta=rng()*Math.PI*2,z=2*rng()-1,k=Math.sqrt(1-z*z),speed=9+power*9+rng()*6;return {x:k*Math.cos(theta)*speed,y:z*speed,z:k*Math.sin(theta)*speed}};
  const frames:number[][]=[],impacts:ReplayImpact[]=[];const bodies=[] as RAPIER.RigidBody[];const handles=new Map<number,number>();const events=record?new R.EventQueue(true):null;const last:Record<DiceImpactKind,number>={wall:-Infinity,floor:-Infinity,dice:-Infinity};
  try{
@@ -34,8 +36,8 @@ export async function physicalRoll(count:1|2,impulse:RollImpulse={},rng=secureRa
  world.step(events??undefined);
  if(events)events.drainCollisionEvents((a,b,started)=>{
   if(!started)return;const va=velocities[handles.get(a)??-1],vb=velocities[handles.get(b)??-1],v=va??vb;if(!v)return;
-  const wall=walls.get(a)??walls.get(b),kind:DiceImpactKind=a===floor||b===floor?'floor':wall?'wall':'dice';
-  const speed=kind==='floor'?Math.abs(v.y):wall?Math.abs(v.x*wall.x+v.z*wall.z):va&&vb?Math.hypot(va.x-vb.x,va.y-vb.y,va.z-vb.z):0,at=tick*1000/120;
+  const wall=walls.get(a)??walls.get(b),kind:DiceImpactKind=a===floor||b===floor?'floor':wall||a===roof||b===roof?'wall':'dice';
+  const speed=kind==='floor'?Math.abs(v.y):wall?Math.abs(v.x*wall.x+v.z*wall.z):a===roof||b===roof?length(v):va&&vb?Math.hypot(va.x-vb.x,va.y-vb.y,va.z-vb.z):0,at=tick*1000/120;
   if(speed<.65||at-last[kind]<65)return;last[kind]=at;if(impacts.length<180)impacts.push({at:Math.round(at),kind,strength:Math.min(1,speed/8)})
  });
  if(record&&tick%4===0)sample();
@@ -43,7 +45,7 @@ export async function physicalRoll(count:1|2,impulse:RollImpulse={},rng=secureRa
  stable=settled?stable+1:0;
  if(stable>=24&&tick%4===0){const values=bodies.map(b=>top(b.rotation()).value);return {values,replay:{frames,stepMs:1000/30,durationMs:tick*1000/120,impacts} as RollReplay,attempts:attempt}}
  // Cocked or wedged dice are physically rethrown, never assigned a face.
- if(tick%480===0&&attempt<2){attempt++;for(const b of bodies){const v=velocity();b.setLinvel({...v,y:3.8},true);b.setAngvel(spin(),true)}stable=0}
+ if(tick%480===0&&attempt<2){attempt++;for(const b of bodies){const v=velocity();b.setLinvel({...v,y:6.4},true);b.setAngvel(spin(),true)}stable=0}
  }
  throw Error('Dadu belum mendarat rata. Silakan lempar kembali.');
  }finally{events?.free();world.free()}
