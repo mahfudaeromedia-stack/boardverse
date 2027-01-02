@@ -10,13 +10,14 @@ test('Spin Clash two independent seats, authenticated actions, clamped launch an
  const post=async(route:string,body:unknown,status=200)=>{const res=await fetch('http://127.0.0.1:'+addr.port+'/api/boardverse/motion/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(res.status,status);return res.json() as Promise<any>};
  try{const h=await post('create',{}),a=await post('join',{code:h.code}),b=await post('join',{code:h.code});assert.notEqual(a.seat,b.seat);
  await post('spin-action',{...a,role:'controller',action:'claim',slot:0,seq:1,seat:b.seat});await post('spin-action',{...b,role:'controller',action:'claim',slot:1,seq:1});
- await post('spin-state',{...h,role:'host',roundId:7,armed:true,count:2,mode:'elemental',seats:[a.seat,b.seat],ready:[]});
+ await post('spin-state',{...h,role:'host',roundId:7,armed:true,count:2,mode:'elemental',names:['Mama','Papa'],seats:[a.seat,b.seat],ready:[]});
  await post('spin-action',{...a,role:'controller',action:'launch',slot:0,seq:2,roundId:7,power:8,angle:-5});
  await post('spin-action',{...b,role:'controller',action:'launch',slot:1,seq:2,roundId:7,power:.75,angle:.2});
  const events=(await post('poll',{...h,role:'host',after:0})).events;assert.deepEqual(events.filter((v:any)=>v.type==='spin-action').map((v:any)=>[v.seat,v.slot,v.action]),[[a.seat,0,'claim'],[b.seat,1,'claim'],[a.seat,0,'launch'],[b.seat,1,'launch']]);assert.equal(events[3].power,1);assert.equal(events[3].angle,-35);assert.equal(events[3].roundId,7);
  await post('spin-state',{...a,role:'controller',count:4,armed:true},403);await post('spin-action',{...h,role:'host',action:'launch',slot:2},403);await post('spin-action',{...a,role:'controller',action:'launch',slot:9},403);
  await post('spin-state',{...h,role:'host',roundId:7,playing:true,count:2,mode:'elemental',seats:[a.seat,b.seat],ready:[0,1],players:[{id:0,charge:230,active:true,cost:40}]});
  const st=(await post('poll',{...b,role:'controller',after:0})).events.at(-1);assert.equal(st.type,'spin-state');assert.equal(st.roundId,7);assert.deepEqual(st.ready,[0,1]);assert.equal(st.players[0].charge,100);
+ const named=(await post('poll',{...b,role:'controller',after:0})).events.find((v:any)=>v.type==='spin-state'&&v.armed);assert.deepEqual(named.names.slice(0,2),['Mama','Papa']);
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()))}
 });
 test('Spin Clash source packs both actual GLB models and imported Stage 4B quality checks',()=>{

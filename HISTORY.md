@@ -1,4 +1,16 @@
 # Playverse / Boardverse — HISTORY
+    
+## v0.7.2 — Core Experience Recovery (2 January 2027)
+
+**Status:** review candidate / delta against v0.7.1, not deployed or physically accepted.
+
+- Phase 01: three peer destinations in Motion Arena (Starblade, Spin Clash, Sports Arena), separate routes and a new original panorama aligned to the three destinations. Classic World now has direct sibling navigation to Board Games, Tabletop Pavilion, Heritage Playground and Strategy Garden rather than sequential tiny links; their existing games and rules are unchanged.
+- Phase 02: Spin Clash production UI no longer imports the Stage 04B laboratory layout or injects its HTML. React owns the battle mode and format, local/phone player lobby, QR room and per-seat connection status, rotating actual 3D model workshop with component selection and stat comparison, arena preview, launch and full-display battle HUD, result/series/rematch and impact replay. The renderer exposes a direct API to the existing authored GLBs, solver, effects, sound and guardian cinematic, rather than manipulating hidden lab controls. Named players propagate through the authenticated relay; all selected seats must be connected before the host arms phone launchers, and every launcher must send its shot before battle starts. Local play provides individual launch strength and host skill actions. Existing lab source remains unreferenced for engineering tests, not part of the player flow.
+- Early Phase 03 animation correction: Congklak now derives sow/capture/end-sweep animation events from authoritative rules, moves transient seeds on a visible pickup/drop arc, updates destination counts on arrival, holds input until motion completes, and reports the remaining seeds in hand. The current rule variant is preserved. This is not a 3D moving hand or validated camera gesture implementation.
+- QA: 211 automated tests pass, including sibling routes, production-renderer separation, authenticated relay, and full Congklak motion conservation including capture/sweep. TypeScript/Vite production build passes; HTTP production smoke returned 200 for the shell, phone route, new panorama, both GLBs and service worker, and the relay reproduced two unique seats and player names. The existing large-chunk advisory persists. No actual Chromium executable is available in this environment, therefore the new layout, live WebGL, sound, device sensors and end-to-end physical play remain unverified. The panorama is original 1672×941 artwork, not a screenshot of a live 3D battle.
+- Remaining Phase 03: expand real authenticated shared display/phone sessions to the 12 classic additions, per-game controller controls, camera gesture mapping and actual hand/object animation. Do not present the shared Spin Clash lobby component as already connected to the classic additions. Phase 04: device/visual/audio acceptance and regression gate. No changes to dice mechanics, music, rankings, financial reports or unrelated games in this delta.
+
+
 
 ## v0.7.0 — Living Worlds (review candidate)
 

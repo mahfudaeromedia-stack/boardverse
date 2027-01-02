@@ -11,7 +11,7 @@ test('three navigable worlds, each currently playable game is routed once',()=>{
  assert.deepEqual(livingScenes.tabletop.portals.map(p=>p.id),['congklak','checkers','domino','labyrinth']);
  assert.deepEqual(livingScenes.playground.portals.map(p=>p.id),['bekel','gasing','marbles','engklek']);
  assert.deepEqual(livingScenes.strategy.portals.map(p=>p.id),['dam','chess','tower','carrom']);
- assert.deepEqual(livingScenes.motion.portals.map(p=>p.id),['saber']);
+ assert.deepEqual(livingScenes.motion.portals.map(p=>p.id),['saber','spin-clash','sports']);
  assert.deepEqual(livingScenes.sports.portals.map(p=>p.id),['strike','arrow','hoop','ocean']);
  assert.deepEqual(livingScenes.adventure.portals.map(p=>p.id),['punch','racer','shuttle']);
  assert.deepEqual(livingScenes.music.portals.map(p=>p.id),['rhythm','angklung','drum']);
@@ -24,7 +24,7 @@ test('all nine native scene assets are valid WebP files and portal regions stay 
   const centers=new Set<number>();
   for(const p of scene.portals){assert.ok(p.x-p.width/2>=0&&p.x+p.width/2<=100,p.id);assert.ok(p.y-p.height*.1>=0&&p.y+p.height*.9<=100,p.id);assert.ok(!centers.has(p.x));centers.add(p.x);ids.add(p.id)}
  }
- assert.equal(ids.size,29);
+ assert.equal(ids.size,31);
 });
 test('all eight Angklung pitch models have distinct progressively shorter geometry',()=>{
  const names=new Set<string>(),heights:number[]=[];

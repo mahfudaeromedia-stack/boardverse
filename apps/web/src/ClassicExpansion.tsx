@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {expansionNames,newCongklak,sow,newCheckers,checkerMoves,moveChecker,newDomino,dominoEnds,dominoPlay,dominoDrawOrPass,dominoPips,newMaze,mazeStep,type ExpansionGame,type Tile,type End,type Direction} from '../../../packages/games/classic-expansion';
+import {expansionNames,newCongklak,congklakMotion,newCheckers,checkerMoves,moveChecker,newDomino,dominoEnds,dominoPlay,dominoDrawOrPass,dominoPips,newMaze,mazeStep,type ExpansionGame,type Tile,type End,type Direction} from '../../../packages/games/classic-expansion';
 import {StrategyPlay} from './StrategyGames';
 import {HeritagePlay} from './HeritageGames';
 import {gameAudio} from './audio';
@@ -7,13 +7,27 @@ import './classic-expansion.css';
 
 const player=(i:number)=>'Player '+(i+1);
 function CongklakGame(){
- const [s,set]=useState(newCongklak),[frame,setFrame]=useState<number[]|null>(null),[lit,setLit]=useState(-1),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
- useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);
- const play=(i:number)=>{if(frame)return;const next=sow(s,i);if(next===s)return;const visible=[...s.pits];visible[i]=0;setFrame([...visible]);let k=0;
- const step=()=>{if(k===next.trail.length){set(next);setFrame(null);setLit(-1);gameAudio.play(next.done?'finish':next.pits[7]+next.pits[15]>s.pits[7]+s.pits[15]?'income':'step');return}const j=next.trail[k++];visible[j]++;setLit(j);setFrame([...visible]);gameAudio.play('step');timer.current=setTimeout(step,Math.max(38,Math.min(115,1600/next.trail.length)))};step()};
+ const [s,set]=useState(newCongklak),[frame,setFrame]=useState<number[]|null>(null),[lit,setLit]=useState(-1),[held,setHeld]=useState(0),[stage,setStage]=useState(''),board=useRef<HTMLDivElement>(null),active=useRef(true),busy=useRef(false),flying=useRef(new Set<HTMLElement>());
+ useEffect(()=>{active.current=true;return()=>{active.current=false;for(const el of flying.current){el.getAnimations().forEach(a=>a.cancel());el.remove()}flying.current.clear()}},[]);
+ const fly=async(from:number,to:number,count:number,duration:number)=>{
+  const a=board.current?.querySelector<HTMLElement>('[data-pit="'+from+'"]')?.getBoundingClientRect(),b=board.current?.querySelector<HTMLElement>('[data-pit="'+to+'"]')?.getBoundingClientRect();
+  if(!a||!b||!active.current)return;
+  const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
+  const nodes=Array.from({length:Math.min(5,count)},(_,j)=>{const el=document.createElement('span');el.className='congklak-flying-seed';el.style.left=x+'px';el.style.top=y+'px';el.setAttribute('aria-hidden','true');document.body.appendChild(el);flying.current.add(el);
+   const arc=Math.min(84,Math.max(20,Math.hypot(dx,dy)*.28));const anim=el.animate([{transform:'translate(-50%,-50%) scale(.9)'},{transform:'translate(calc(-50% + '+(dx*.48+j*3)+'px),calc(-50% + '+(dy*.48-arc-j*4)+'px)) rotate(85deg) scale(1.2)',offset:.49},{transform:'translate(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px)) rotate(170deg) scale(.8)'}],{duration,delay:j*22,easing:'linear',fill:'forwards'});return anim.finished.catch(()=>{}).finally(()=>{el.remove();flying.current.delete(el)})});
+  await Promise.all(nodes);
+ };
+ const play=async(i:number)=>{if(busy.current)return;const {next,moves}=congklakMotion(s,i);if(next===s)return;busy.current=true;const visible=[...s.pits];let hand=visible[i];visible[i]=0;setFrame([...visible]);setHeld(hand);setLit(i);setStage('Sowing seeds');
+  for(const m of moves){if(!active.current)return;setLit(m.to);setStage(m.kind==='capture'?'Capturing seeds':m.kind==='sweep'?'Collecting remaining seeds':'Sowing seeds');
+   if(m.kind!=='sow'){visible[m.from]-=m.count;setFrame([...visible])}
+   await fly(m.from,m.to,m.count,m.kind==='sow'?210:380);if(!active.current)return;
+   visible[m.to]+=m.count;if(m.kind==='sow'){hand--;setHeld(hand)}setFrame([...visible]);gameAudio.play(m.kind==='capture'?'capture':'step');
+  }
+  if(!active.current)return;set(next);setFrame(null);setLit(-1);setHeld(0);setStage('');busy.current=false;gameAudio.play(next.done?'finish':next.pits[7]+next.pits[15]>s.pits[7]+s.pits[15]?'income':'step');
+ };
  const pits=frame??s.pits;
- const pit=(i:number,large=false)=><button key={i} className={'seed-pit '+(large?'store-pit ':'')+(lit===i?'sowing ':'')} disabled={large||!!frame||s.done||Math.floor(i/8)!==s.turn||!pits[i]} onClick={()=>play(i)} aria-label={(large?player(i===7?0:1)+' store':'Pit '+(i%8+1))+', '+pits[i]+' seeds'}><span className="seed-cluster">{Array.from({length:Math.min(pits[i],35)},(_,j)=><i key={j} style={{'--seed-x':(50+Math.cos(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-y':(50+Math.sin(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-r':j*37+'deg'} as CSSProperties}/>)}</span><b>{pits[i]}</b></button>;
- return <><div className="table-status" role="status">{s.done?(s.pits[7]===s.pits[15]?'Draw':player(s.pits[7]>s.pits[15]?0:1)+' wins!'):frame?'Sowing seeds…':player(s.turn)+' · Choose a pit'}</div><div className="congklak-table"><div className="congklak-seat">Player 2 · {pits[15]} collected</div><div className="congklak-board">{pit(15,true)}<div className="pit-rows"><div>{[14,13,12,11,10,9,8].map(i=>pit(i))}</div><div>{[0,1,2,3,4,5,6].map(i=>pit(i))}</div></div>{pit(7,true)}</div><div className="congklak-seat">Player 1 · {pits[7]} collected</div></div><p className="table-rule">Family rules · Sow counterclockwise, skip the rival store. Land in your store for another turn; land in an empty own pit to capture opposite seeds.</p></>
+ const pit=(i:number,large=false)=><button key={i} data-pit={i} className={'seed-pit '+(large?'store-pit ':'')+(lit===i?'sowing ':'')} disabled={large||!!frame||s.done||Math.floor(i/8)!==s.turn||!pits[i]} onClick={()=>play(i)} aria-label={(large?player(i===7?0:1)+' store':'Pit '+(i%8+1))+', '+pits[i]+' seeds'}><span className="seed-cluster">{Array.from({length:Math.min(pits[i],35)},(_,j)=><i key={j} style={{'--seed-x':(50+Math.cos(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-y':(50+Math.sin(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-r':j*37+'deg'} as CSSProperties}/>)}</span><b>{pits[i]}</b></button>;
+ return <><div className="table-status" role="status">{s.done?(s.pits[7]===s.pits[15]?'Draw':player(s.pits[7]>s.pits[15]?0:1)+' wins!'):frame?stage+(held?' · '+held+' in hand':'')+'…':player(s.turn)+' · Choose a pit'}</div><div className="congklak-table"><div className="congklak-seat">Player 2 · {pits[15]} collected</div><div ref={board} className="congklak-board">{pit(15,true)}<div className="pit-rows"><div>{[14,13,12,11,10,9,8].map(i=>pit(i))}</div><div>{[0,1,2,3,4,5,6].map(i=>pit(i))}</div></div>{pit(7,true)}</div><div className="congklak-seat">Player 1 · {pits[7]} collected</div></div><p className="table-rule">Family rules · Sow counterclockwise, skip the rival store. Land in your store for another turn; land in an empty own pit to capture opposite seeds.</p></>
 }
 function CheckersGame(){
  const [s,set]=useState(newCheckers),[selected,select]=useState<number|null>(null);const legal=checkerMoves(s),chosen=s.forced??selected;

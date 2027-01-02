@@ -19,6 +19,19 @@ export function sow(s:Congklak,index:number):Congklak{
  if(done)for(const p of [0,1] as Seat[])for(let j=p*8;j<p*8+7;j++){pits[store(p)]+=pits[j];pits[j]=0}
  return {pits,turn:i===store(s.turn)?s.turn:other(s.turn),done,last:i,trail};
 }
+// Render instructions are derived from the authoritative rule result; no turn changes mid-animation.
+export type CongklakMotion={from:number;to:number;count:number;kind:'sow'|'capture'|'sweep'};
+export function congklakMotion(s:Congklak,index:number){
+ const next=sow(s,index);if(next===s)return {next,moves:[] as CongklakMotion[]};
+ const pits=[...s.pits],moves:CongklakMotion[]=[];pits[index]=0;
+ let previous=index;
+ for(const to of next.trail){moves.push({from:previous,to,count:1,kind:'sow'});pits[to]++;previous=to}
+ const last=next.last,bank=store(s.turn),opposite=14-last;
+ const transfer=(from:number,to:number,kind:'capture'|'sweep')=>{const count=pits[from];if(!count)return;moves.push({from,to,count,kind});pits[from]=0;pits[to]+=count};
+ if(own(last,s.turn)&&pits[last]===1&&pits[opposite]){transfer(last,bank,'capture');transfer(opposite,bank,'capture')}
+ if(next.done)for(const seat of [0,1] as Seat[])for(let j=seat*8;j<seat*8+7;j++)transfer(j,store(seat),'sweep');
+ return {next,moves};
+}
 export type Checker={seat:Seat;king:boolean};
 export type Checkers={board:(Checker|null)[];turn:Seat;forced:number|null;winner:Seat|null;draw:boolean;quiet:number};
 export type CheckerMove={from:number;to:number;capture?:number};

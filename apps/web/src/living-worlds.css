@@ -72,10 +72,7 @@
 @media(max-aspect-ratio:4/3){.living-playground .living-viewport{inset:0 0 162px}}
 
 .living-sports .living-portal.attraction .living-portal-title{font-size:2.55cqw}
-.living-motion .living-classic-actions button{background:#10263bdc;border-color:#81d8fe;color:#dbf7ff}
-.living-motion .living-classic-actions button:hover,.living-motion .living-classic-actions button:focus-visible{outline-color:#81d8fe;background:#224962}
-@media(max-aspect-ratio:4/3){.living-motion .living-viewport{inset:0 0 162px}}
-
+.living-motion .living-portal.attraction .living-portal-title{font-size:2.7cqw;color:var(--portal-accent)}
 .living-sports .living-classic-actions button{background:#10263bdc;border-color:#81d8fe;color:#dbf7ff}
 @media(max-aspect-ratio:4/3){.living-sports .living-viewport{inset:0 0 162px}}
 
@@ -85,3 +82,10 @@
 @keyframes pv-route-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.pv-route-loading i{animation:none}}
 .living-release{align-self:center;color:#d5eddf;font:600 11px DM,Arial,sans-serif;letter-spacing:.06em;text-shadow:0 1px 5px #000;padding:0 4px}
+
+.living-classic-destinations{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;display:flex;gap:clamp(8px,1.8vw,32px);max-width:95vw;align-items:center;padding:8px 22px;background:linear-gradient(90deg,#18291ddd,#233827ef,#18291ddd);border-block:1px solid #ddbd7b66;box-shadow:0 3px 18px #0008}
+.living-classic-destinations button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 0;color:#d3d9c8;font:700 clamp(12px,1.12vw,18px) DM,Arial,sans-serif;white-space:nowrap;cursor:pointer}
+.living-classic-destinations button[aria-current=page]{color:#ffe4a1;border-bottom-color:#eec980}.living-classic-destinations button:hover{color:#ffedb8}
+.living-tabletop .living-brand h1,.living-playground .living-brand h1,.living-strategy .living-brand h1{color:#ffebbc;letter-spacing:.02em;text-shadow:0 2px 6px #1a140d}
+.living-classic .living-classic-actions{bottom:76px}
+@media(max-aspect-ratio:4/3){.living-classic-destinations{bottom:126px;overflow:auto;width:calc(100% - 20px);justify-content:flex-start;padding:5px 10px}.living-classic-destinations button{font-size:13px}.living-classic .living-classic-actions{bottom:177px}.living-classic .living-viewport{inset:0 0 214px}.living-strategy .living-viewport{inset:0 0 162px}}

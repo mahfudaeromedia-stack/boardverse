@@ -5,7 +5,7 @@ import type {ExpansionGame} from './classic-expansion';
 import type {SportGameId} from './motion-sports';
 import type {AdventureId} from './motion-adventure';
 export type SceneId='home'|'classic'|'motion'|'music'|'tabletop'|'playground'|'strategy'|'sports'|'adventure';
-export type PortalTarget=LivingWorld|MotionGameId|GameId|ExpansionGame|SportGameId|AdventureId;
+export type PortalTarget=LivingWorld|MotionGameId|GameId|ExpansionGame|SportGameId|AdventureId|'spin-clash'|'sports';
 export type ScenePortal={id:PortalTarget;name:string;detail:string;x:number;y:number;width:number;height:number;sign?:boolean;accent:string};
 export const livingScenes:Record<SceneId,{title:string;image:string;portals:readonly ScenePortal[]}>={
  home:{title:'Playverse',image:'/playverse/living/home.webp',portals:[
@@ -36,8 +36,10 @@ export const livingScenes:Record<SceneId,{title:string;image:string;portals:read
   {id:'tower',name:'Tower Balance',detail:'Pull without toppling',x:62.5,y:36,width:24,height:60,accent:'#a3eeff'},
   {id:'carrom',name:'Carrom',detail:'Strike & pocket coins',x:87,y:36,width:25,height:60,accent:'#ffdb83'},
  ]},
- motion:{title:'Motion Arena',image:'/playverse/living/motion.webp',portals:[
-  {id:'saber',name:'Starblade',detail:'Slice incoming targets',x:50,y:24,width:36,height:70,accent:'#8feaff'},
+ motion:{title:'Motion Arena',image:'/playverse/living/motion-v072.webp',portals:[
+  {id:'saber',name:'Starblade',detail:'Slice incoming targets',x:17,y:36,width:32,height:60,accent:'#8feaff'},
+  {id:'spin-clash',name:'Spin Clash',detail:'Launch & battle',x:50,y:36,width:32,height:60,accent:'#ffc16b'},
+  {id:'sports',name:'Sports Arena',detail:'Play motion sports',x:83,y:36,width:32,height:60,accent:'#b8ff9b'},
  ]},
  sports:{title:'Sports Arena',image:'/playverse/living/sports.webp',portals:[
   {id:'strike',name:'Strike Arena',detail:'Roll & knock down the pins',x:13,y:36,width:25,height:60,accent:'#ffdb83'},

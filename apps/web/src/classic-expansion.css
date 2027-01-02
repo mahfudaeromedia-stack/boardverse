@@ -30,3 +30,7 @@
 @media(max-width:590px){.expansion-header .living-icon{width:36px;height:36px;font-size:24px}.expansion-header .table-action{padding:7px;font-size:12px}.congklak-table{padding:6px}.congklak-board{border-width:1px}.seed-pit{border-width:1px}.seed-pit b{padding:0 2px}.checkers-table{width:min(91vw,58dvh)}.domino-felt{padding:10px;border-width:7px}.domino-tile{width:64px;height:34px}.domino-half i{width:4px;height:4px}.table-rule{font-size:13px}}
 /* Inactive pieces remain opaque; only controls, not physical board materials, are dimmed. */
 .expansion-stage .checker-square:disabled,.expansion-stage .seed-pit:disabled{opacity:1}
+
+/* The transient seed travels along an actual pickup/drop arc before the count changes. */
+.congklak-flying-seed{position:fixed;z-index:1200;width:clamp(10px,1.4vw,18px);height:clamp(7px,.9vw,12px);pointer-events:none;border-radius:52%;background:radial-gradient(ellipse at 26% 18%,#fff1c9,#d5a665 47%,#8b5a34);box-shadow:1px 6px 7px #170e0b99;will-change:transform}
+@media(prefers-reduced-motion:reduce){.congklak-flying-seed{box-shadow:none}}
