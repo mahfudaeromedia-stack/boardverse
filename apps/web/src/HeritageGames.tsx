@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {BEKEL_CATCH,BEKEL_FLIGHT,PHYSICS_STEP,MARBLE_SHOTS,ENGKLEK_ROWS,newBekel,bekelQuota,bekelToss,bekelPick,bekelCatch,bekelTick,newGasing,gasingLaunch,gasingStep,newMarbles,marbleLaunch,marbleStep,newEngklek,engklekTick,engklekPower,engklekTarget,engklekThrow,engklekHop,type Disc,type HeritageGame} from '../../../packages/games/heritage-games';
 import {gameAudio} from './audio';
 import './heritage-games.css';
+import {useClassicInput,useClassicPlayer} from './ClassicSession';
 
 function useFrame(active:boolean,paused:boolean,step:(ms:number)=>void){
  const callback=useRef(step);callback.current=step;
@@ -27,6 +28,8 @@ function Bekel({paused}:{paused:boolean}){
  const [s,set]=useState(newBekel);
  useFrame(s.phase==='air',paused,ms=>set(old=>bekelTick(old,ms)));
  useEffect(()=>{if(s.phase==='won')gameAudio.play('finish');else if(s.strikes)gameAudio.play('capture')},[s.phase==='won',s.strikes]);
+ const available=s.phase==='ready'||s.phase==='air';
+ useClassicInput(paused||!available?null:0,{message:s.phase==='air'?'Watch the ball on the main display':s.message,columns:3,buttons:s.phase==='ready'?[{id:'toss',label:'Toss ball',tone:'accent'}]:[{id:'catch',label:'Catch ball',tone:'accent'},...Array.from({length:6},(_,i)=>({id:'pick:'+i,label:'Piece '+(i+1),disabled:!s.remaining.includes(i)||s.picked.includes(i)}))]},id=>{if(paused)return;if(id==='toss'){set(bekelToss);gameAudio.play('step')}else if(id==='catch'){set(bekelCatch);gameAudio.play('income')}else{set(old=>bekelPick(old,Number(id.split(':')[1])));gameAudio.play('step')}});
  const progress=s.elapsed/BEKEL_FLIGHT,bounced=s.phase==='air'&&progress>=.46;
  useEffect(()=>{if(bounced)gameAudio.play('step')},[bounced]);
  const z=s.phase==='air'?(progress<.46?.83*Math.sin(Math.PI*progress/.46):.64*Math.sin(Math.PI*(progress-.46)/.54)):0;
@@ -54,13 +57,15 @@ function DiscArena({discs,kind,aim,angle,power,seat=0,onDrag,dragging=false}:{di
  </div>
 }
 function Gasing({paused}:{paused:boolean}){
+ const player=useClassicPlayer();
  const [s,set]=useState(newGasing),[angle,setAngle]=useState(0),[power,setPower]=useState(.75);
  useFixed(s.phase==='running',paused,n=>set(old=>{let x=old;for(let i=0;i<n;i++)x=gasingStep(x);return x}));
  useImpact(s.discs,s.phase==='running');
  useEffect(()=>{if(s.phase==='done')gameAudio.play('finish')},[s.phase]);
  const aiming=s.phase==='p1'||s.phase==='p2',seat=s.phase==='p2'?1:0;
  const launch=()=>{set(old=>gasingLaunch(old,{angle,power}));setAngle(0);setPower(.75);gameAudio.play('step')};
- return <><Stats items={ [['Player 1',s.discs[0].out?'Out':s.phase==='p1'||s.phase==='p2'?'Ready':s.discs[0].spin.toFixed(1)],['Time',s.elapsed.toFixed(1)+'s'],['Player 2',s.discs[1].out?'Out':aiming?'Ready':s.discs[1].spin.toFixed(1)]] }/><div className="table-status" role="status">{aiming?'Player '+(seat+1)+' · Set your launch':s.phase==='running'?'Battle in progress':s.winner===null?'Draw':'Player '+(s.winner+1)+' wins · '+s.reason}</div>
+ useClassicInput(paused||!aiming?null:seat,{message:aiming?'Set direction and launch power':s.phase==='done'?'Battle complete':'Battle in progress',fields:[{id:'angle',label:'Direction (°)',min:-60,max:60,step:1,value:angle},{id:'power',label:'Power',min:.2,max:1,step:.01,value:power}],buttons:[{id:'launch',label:seat===0?'Lock launch':'Start battle',tone:'accent'}]},(_id,v)=>{if(paused||!aiming)return;set(old=>gasingLaunch(old,{angle:v.angle,power:v.power}));setAngle(0);setPower(.75);gameAudio.play('step')});
+ return <><Stats items={ [[player(0),s.discs[0].out?'Out':s.phase==='p1'||s.phase==='p2'?'Ready':s.discs[0].spin.toFixed(1)],['Time',s.elapsed.toFixed(1)+'s'],[player(1),s.discs[1].out?'Out':aiming?'Ready':s.discs[1].spin.toFixed(1)]] }/><div className="table-status" role="status">{aiming?player(seat)+' · Set your launch':s.phase==='running'?'Battle in progress':s.winner===null?'Draw':player(s.winner)+' wins · '+s.reason}</div>
  <DiscArena discs={s.discs} kind="tops" aim={aiming} angle={angle} power={power} seat={seat}/><AimControls angle={angle} power={power} setAngle={setAngle} setPower={setPower} max={60} disabled={paused||!aiming} label={seat===0?'Lock launch':'Start battle'} onLaunch={launch}/><p className="table-rule">Each player sets direction and power in turn. Tops collide, lose spin and can leave the ring. Last top spinning wins.</p></>
 }
 function Marbles({paused}:{paused:boolean}){
@@ -68,6 +73,7 @@ function Marbles({paused}:{paused:boolean}){
  useFixed(s.phase==='rolling',paused,n=>set(old=>{let x=old;for(let i=0;i<n;i++)x=marbleStep(x);return x}));
  useImpact(s.discs,s.phase==='rolling');
  useEffect(()=>{if(s.score)gameAudio.play(s.phase==='won'?'finish':'income')},[s.score]);
+ useClassicInput(paused||s.phase!=='aim'?null:0,{message:s.phase==='aim'?'Aim and shoot':s.phase==='rolling'?'Marbles rolling':'Round complete',fields:[{id:'angle',label:'Direction (°)',min:-80,max:80,step:1,value:angle},{id:'power',label:'Power',min:.2,max:1,step:.01,value:power}],buttons:[{id:'launch',label:'Shoot marble',tone:'accent'}]},(_id,v)=>{if(paused)return;setAngle(v.angle);setPower(v.power);set(old=>marbleLaunch(old,{angle:v.angle,power:v.power}));gameAudio.play('step')});
  return <><Stats items={ [['Collected',s.score+' / 6'],['Shots left',MARBLE_SHOTS-s.shots]] }/><div className="table-status" role="status">{s.phase==='aim'?'Aim your shooter':s.phase==='rolling'?'Marbles rolling…':s.phase==='won'?'Ring cleared!':'Round over · '+s.score+' collected'}</div>
  <DiscArena discs={s.discs} kind="marbles" aim={s.phase==='aim'} angle={angle} power={power} dragging onDrag={paused?undefined:(a,p)=>{setAngle(a);setPower(p)}}/><AimControls angle={angle} power={power} setAngle={setAngle} setPower={setPower} max={80} disabled={paused||s.phase!=='aim'} label="Shoot marble" onLaunch={()=>{set(old=>marbleLaunch(old,{angle,power}));gameAudio.play('step')}}/><p className="table-rule">Pull back from the white shooter to aim, or use the sliders. Shoot six colored marbles outside the ring in six shots.</p></>
 }
@@ -77,6 +83,7 @@ function Engklek({paused}:{paused:boolean}){
  const hop=()=>{const next=engklekHop(s,selected);if(next.mistakes!==s.mistakes||next.phase==='throw'||next.phase==='won')setLanded([]);else if(selected.length)setLanded([...selected]);set(next);setSelected([]);gameAudio.play('step')};
  useEffect(()=>{if(s.phase==='won')gameAudio.play('finish');else if(s.mistakes)gameAudio.play('capture')},[s.phase==='won',s.mistakes]);
  const hopping=s.phase==='outbound'||s.phase==='return',row=hopping?s.row:-1;
+ useClassicInput(paused||(!hopping&&s.phase!=='throw')?null:0,{message:s.phase==='throw'?'Watch the meter on the main display · throw in the gold zone':s.message,columns:3,buttons:s.phase==='throw'?[{id:'throw',label:'Throw marker',tone:'accent'}]:[...Array.from({length:8},(_,i)=>({id:'square:'+(i+1),label:String(i+1),selected:selected.includes(i+1)})),{id:'hop',label:'Hop / land',tone:'accent'}]},id=>{if(paused)return;if(id==='throw'){set(engklekThrow);gameAudio.play('step')}else if(id==='hop')hop();else{const n=Number(id.split(':')[1]);setSelected(old=>old.includes(n)?old.filter(x=>x!==n):old.length<2?[...old,n]:[n])}});
  return <><Stats items={ [['Square',s.round+' / 8'],['Score',s.score],['Chances',5-s.mistakes]] }/><div className="table-status" role="status">{s.message}</div>
  <div className="engklek-court"><div className="engklek-path">{[...ENGKLEK_ROWS].reverse().map((cells,i)=><div className={'engklek-row '+(row===ENGKLEK_ROWS.length-1-i?'next-row':'')} key={cells[0]}>{cells.map(n=><button key={n} className={'engklek-cell '+(selected.includes(n)?'foot-selected ':'')+(n===s.round?'marked ':'')} disabled={!hopping||paused} onClick={()=>setSelected(old=>old.includes(n)?old.filter(x=>x!==n):old.length<2?[...old,n]:[n])} aria-label={'Square '+n+(n===s.round?' with marker':'')}><span>{n}</span>{n===s.round&&<i className="engklek-stone"/>}{selected.includes(n)&&<i className="footprint"/>}{landed.includes(n)&&<i key={s.phase+'-'+s.row+'-'+n} className="landed-foot"/>}</button>)}</div>)}</div><div className="engklek-base">{s.phase==='return'?'← RETURN':s.phase==='outbound'?'↑ GO':'START'}</div></div>
  {s.phase==='throw'?<><div className="heritage-meter toss-meter" aria-label="Marker throw power"><div className="catch-window" style={{left:(engklekTarget(s.round)-.085)*100+'%',width:'17%'}}/><b style={{left:engklekPower(s.elapsed)*100+'%'}}/></div><button className="heritage-action" disabled={paused} onClick={()=>{set(engklekThrow);gameAudio.play('step')}}>Throw marker</button></>:hopping?<button className="heritage-action" disabled={paused} onClick={hop}>{selected.length===0?'Skip row':selected.length===1?'Hop':'Land on two feet'}</button>:null}

@@ -49,6 +49,7 @@ const MotionControllerApp=lazy(()=>import('./MotionGames').then(m=>({default:m.M
 const MotionSport=lazy(()=>import('./MotionSports').then(m=>({default:m.MotionSport})));
 const SportsController=lazy(()=>import('./MotionSports').then(m=>({default:m.SportsController})));
 const MotionAdventure=lazy(()=>import('./MotionAdventure').then(m=>({default:m.MotionAdventure})));
+const ClassicController=lazy(()=>import('./ClassicSession').then(m=>({default:m.ClassicController})));
 const ClassicExpansion=lazy(()=>import('./ClassicExpansion').then(m=>({default:m.ClassicExpansion})));
 class RouteBoundary extends React.Component<{children:React.ReactNode},{failed:boolean}>{
  state={failed:false};
@@ -209,5 +210,5 @@ function App(){
  onView={v=>{setView(v);if(screen==='game')setState(s=>s?{...s,config:{...s.config,view:v}}:s)}} onCamera={v=>{setCamera(v);setState(s=>s?{...s,config:{...s.config,camera:v}}:s);setReset(n=>n+1)}} onReset={()=>{setReset(n=>n+1);setSettings(false)}} onFullscreen={fullscreen} onQuality={qualityChange} onAudio={(key,value)=>setAudioLevels(v=>({...v,[key]:value}))} onCinematic={m=>{setCinematic(m);setState(s=>s?{...s,config:{...s.config,cinematic:m}}:s)}} onDevice={()=>{setSettings(false);if(screen==='game')host.setOpen(true);else location.assign('?join=')}} onClose={()=>setSettings(false)}/>}
  </main>
 }
-const query=new URLSearchParams(location.search);createRoot(document.getElementById('root')!).render(<RouteBoundary><Suspense fallback={<div className="pv-route-loading" role="status"><i/><strong>Preparing your game…</strong></div>}>{query.has('motion')?(query.get('game')==='spin-clash'?<SpinController/>:isSport(query.get('game'))||isAdventure(query.get('game'))?<SportsController/>:<MotionControllerApp/>):query.has('join')?<ControllerApp/>:<App/>}</Suspense></RouteBoundary>);
+const query=new URLSearchParams(location.search);createRoot(document.getElementById('root')!).render(<RouteBoundary><Suspense fallback={<div className="pv-route-loading" role="status"><i/><strong>Preparing your game…</strong></div>}>{query.has('classic')?<ClassicController/>:query.has('motion')?(query.get('game')==='spin-clash'?<SpinController/>:isSport(query.get('game'))||isAdventure(query.get('game'))?<SportsController/>:<MotionControllerApp/>):query.has('join')?<ControllerApp/>:<App/>}</Suspense></RouteBoundary>);
 if(import.meta.env.PROD&&'serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(console.warn));
