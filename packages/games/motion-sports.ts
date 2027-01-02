@@ -117,9 +117,10 @@ export const sportStep=(s:SportState):SportState=>s.game==='strike'?bowlingStep(
 // Archery uses stable fist/open transitions; phone/pointer can explicitly hold and release.
 export type SportSample=Aim&{at:number;valid:boolean;fingers?:number};
 export class SportGesture{
- private start:SportSample|null=null;private last:SportSample|null=null;private cooldown=-Infinity;private fistAt:number|null=null;private draw:Aim|null=null;private openAt:number|null=null;
- reset(){this.start=this.last=null;this.fistAt=this.openAt=null;this.draw=null;this.cooldown=-Infinity}
- sample(mode:SportGameId,p:SportSample):SportsAction|null{
+ private start:SportSample|null=null;private last:SportSample|null=null;private cooldown=-Infinity;private fistAt:number|null=null;private draw:Aim|null=null;private openAt:number|null=null;private armed=false;private phase="";feedback="Aim";
+ reset(){this.start=this.last=null;this.fistAt=this.openAt=null;this.draw=null;this.cooldown=-Infinity;this.armed=false;this.feedback="Aim"}
+ sample(mode:SportGameId,p:SportSample,phase?:string):SportsAction|null{
+  if(phase!==undefined&&phase!==this.phase){this.reset();this.phase=phase}
   if(!p.valid||![p.x,p.y,p.at].every(Number.isFinite)){this.reset();return null}
   if(this.last&&(p.at<=this.last.at||p.at-this.last.at>350)){this.reset();this.last=p;return null}
   this.last=p;
@@ -127,6 +128,24 @@ export class SportGesture{
    if(p.fingers===0){this.openAt=null;if(this.fistAt===null){this.fistAt=p.at;this.draw={x:p.x,y:p.y}}return null}
    if(p.fingers>=4&&this.fistAt!==null&&this.draw){if(p.at-this.fistAt<250){this.fistAt=null;this.draw=null;return null}this.openAt??=p.at;if(p.at-this.openAt>=80&&p.at-this.cooldown>400){const power=clamp((this.openAt-this.fistAt)/1000,.15,1),aim=this.draw;this.fistAt=this.openAt=null;this.draw=null;this.cooldown=p.at;return{aim,power}}}
    else if(p.fingers!==0){this.openAt=null;if(p.fingers!==undefined&&p.fingers>0&&p.fingers<4&&this.fistAt!==null&&p.at-this.fistAt>1800){this.fistAt=null;this.draw=null}}return null
+  }
+  if(p.fingers!==undefined&&phase!==undefined){
+   if(mode==='strike'){
+    if(p.fingers===0&&p.y>.12&&!this.armed){this.start=p;this.armed=true;this.feedback='Swing forward and open';return null}
+    const a=this.start;if(!a)return null;const dt=p.at-a.at;if(dt>1500){this.start=null;this.armed=false;this.feedback='Grip low to bowl';return null}
+    if(p.fingers>=4){this.start=null;this.armed=false;this.feedback='Grip low to bowl';if(a.y-p.y>.27&&dt>=80&&p.at-this.cooldown>400){this.cooldown=p.at;return{aim:{x:a.x,y:0},power:clamp((a.y-p.y)/Math.max(.18,dt/1000)*.55,.25,1),curve:clamp(p.x-a.x)}}}
+    return null
+   }
+   if(mode==='ocean'&&phase==='waiting'){this.feedback='Wait for bite';return null}
+   if(mode==='hoop'||mode==='ocean'){
+    const lift=mode==='hoop'?.30:phase==='aim'?.34:.17;
+    if(p.fingers<3){this.start=null;this.feedback='Open your hand';return null}
+    if(!this.start||p.at-this.start.at>500||p.y>this.start.y+.035)this.start=p;
+    const a=this.start,dt=p.at-a.at;
+    this.feedback=mode==='hoop'?'Small upward flick':phase==='bite'?'Lift now':phase==='reeling'?'Small repeated lifts':'Cast with an upward sweep';
+    if(a.y-p.y>=lift&&dt>=60&&p.at-this.cooldown>400){this.start=null;this.cooldown=p.at;return{aim:{x:a.x,y:mode==='hoop'?clamp(a.y*.45):0},power:clamp((a.y-p.y)/Math.max(.18,dt/1000)*.48,.22,1),curve:clamp(p.x-a.x)}}
+    return null
+   }
   }
   if(p.y>.18){if(!this.start||p.at-this.start.at>650)this.start=p;return null}
   const a=this.start;if(!a)return null;

@@ -6,7 +6,7 @@ type RenderState={state:SportState;aim:Aim;power:number};
 const pos=(m:T.Object3D,p:V)=>m.position.set(p.x,p.y,-p.z);
 const mat=(c:string,roughness=.72)=>new T.MeshStandardMaterial({color:c,roughness});
 function arena(game:SportGameId,canvas:HTMLCanvasElement){
- const quality=readQuality(),renderer=new T.WebGLRenderer({canvas,antialias:quality!=='performance',alpha:false,powerPreference:quality==='performance'?'low-power':'high-performance'});renderer.shadowMap.enabled=quality!=='performance';renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;
+ const quality=readQuality(),renderer=new T.WebGLRenderer({canvas,antialias:quality!=='performance',alpha:false,powerPreference:quality==='performance'?'low-power':'high-performance'});renderer.shadowMap.enabled=quality!=='performance';renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.05,100),bg=game==='ocean'?'#86b9c2':'#182d45';scene.background=new T.Color(bg);scene.fog=new T.Fog(bg,17,43);
  const wood=mat('#b17b4d'),dark=mat('#21394a'),white=mat('#f7f5dc'),gold=mat('#e4bb64'),teal=mat('#39c8b7'),grass=mat('#397c67'),red=mat('#d75943');
  const mesh=(g:T.BufferGeometry,m:T.Material,x=0,y=0,z=0,parent:T.Object3D=scene)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;parent.add(o);return o};
@@ -15,15 +15,16 @@ function arena(game:SportGameId,canvas:HTMLCanvasElement){
  scene.add(new T.HemisphereLight('#e1f6ff','#374d48',2.4));const sun=new T.DirectionalLight('#fff0cb',3.2);sun.position.set(4,10,3);sun.castShadow=true;sun.shadow.mapSize.setScalar(quality==='ultra'?2048:1024);sun.shadow.camera.left=-8;sun.shadow.camera.right=8;sun.shadow.camera.top=12;sun.shadow.camera.bottom=-12;sun.target.position.set(0,0,-6);scene.add(sun,sun.target);
  box(0,-.32,-7,25,.55,30,game==='ocean'?wood:dark);
  // Original arena architecture: alternating ribs, luminous rails, distant foliage.
- for(let i=0;i<6;i++){
+ for(let i=0;i<(game==='ocean'?2:6);i++){
   const z=1-i*3.2;for(const side of [-1,1]){box(side*4.2,1.8,z,.19,3.6,.3,dark);box(side*4.2,2.9,z,.3,.12,.4,gold);if(game!=='ocean')box(side*4.2,3.5,z,.3,.12,.3,teal)}
   if(game!=='ocean')box(0,3.65,z,8.5,.11,.25,dark)
  }
- for(let i=0;i<12;i++){const x=(i%2===0?-1:1)*(5.4+((i*17)%5)*.35),z=-2-Math.floor(i/2)*4.2;cylinder(x,.7,z,.11,.18,1.4,wood);mesh(new T.DodecahedronGeometry(.78+(i%3)*.15,0),grass,x,1.65,z)}
+ for(let i=0;i<12;i++){const x=(i%2===0?-1:1)*(5.4+((i*17)%5)*.35),z=-2-Math.floor(i/2)*4.2;cylinder(x,.7,z,.11,.18,1.4,wood);for(let j=0;j<3;j++){const leaf=mesh(new T.SphereGeometry(.64+(i%3)*.12,14,10),grass,x+Math.sin(j*2.4)*.37,1.68+j*.24,z+Math.cos(j*2.4)*.27);leaf.scale.set(1,.8,1)}}
  let projectile:T.Object3D=new T.Group(),target:T.Group=new T.Group(),pins:T.Group[]=[],line:T.Line,water:T.Mesh|undefined;
  scene.add(projectile,target);
  const tracerGeometry=new T.BufferGeometry();const traceBuffer=new Float32Array(24*3);tracerGeometry.setAttribute('position',new T.BufferAttribute(traceBuffer,3).setUsage(T.DynamicDrawUsage));tracerGeometry.setDrawRange(0,0);const tracerMat=new T.LineBasicMaterial({color:'#ffe1a0',transparent:true,opacity:.65});line=new T.Line(tracerGeometry,tracerMat);line.frustumCulled=false;scene.add(line);
  const ringMaterial=mat('#e57436',.38);
+ const grain=document.createElement('canvas');grain.width=256;grain.height=512;const ctx=grain.getContext('2d')!;ctx.fillStyle='#b68353';ctx.fillRect(0,0,256,512);for(let i=0;i<110;i++){ctx.strokeStyle=i%4===0?'#d1a57438':'#60371615';ctx.lineWidth=1+(i%3)*.4;ctx.beginPath();const x=(i*73)%256;ctx.moveTo(x,0);ctx.bezierCurveTo(x+4,130,x-3,360,x+2,512);ctx.stroke()}const timber=new T.CanvasTexture(grain);timber.colorSpace=T.SRGBColorSpace;timber.wrapS=timber.wrapT=T.RepeatWrapping;timber.repeat.set(3,4);wood.map=timber;wood.color.set('#e4c39e');wood.roughness=.52;
  if(game==='strike'){
   camera.position.set(0,4.7,5.3);camera.lookAt(0,.5,-5.5);
   box(0,-.018,-6.25,2.05,.08,13.6,wood);
@@ -43,7 +44,7 @@ function arena(game:SportGameId,canvas:HTMLCanvasElement){
   for(let i=0;i<3;i++){const f=box(0,0,.31,.095,.011,.14,teal,projectile);f.rotation.z=i*Math.PI/3}
  }else if(game==='hoop'){
   camera.position.set(0,3.7,4.5);camera.lookAt(0,1.6,-4.5);
-  box(0,-.02,-3.9,6.5,.08,9,mat('#ad7149'));
+  box(0,-.02,-3.9,6.5,.08,9,wood);
   for(const x of [-2.8,2.8])box(x,.03,-4,.045,.01,8,white);
   const foul=mesh(new T.RingGeometry(1.45,1.49,64,1,0,Math.PI),white,0,.033,-4.0);foul.rotation.x=-Math.PI/2;
   box(0,.03,-1.5,2.7,.008,.045,white);

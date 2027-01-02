@@ -1,7 +1,7 @@
 import type {MotionDirection,MotionGameId,MotionLevel} from './motion';
 import {bladeFor,sweptCube,emptyInput,dirs,dirOf,type AuthoredCue,type LiveInput,type V067Outcome} from './motion-v067';
 import {PPQ,compileScore,bambooPitches,AngklungInput,SustainedNoteJudge,type ScoreNote,type CompiledScore,type BambooPitch,type InstrumentAction,type TimedNote} from './score-v070';
-import {SweepTracker} from './sweep-v070';
+import {SweepTracker,slashVector,type SlashDirection} from './sweep-v070';
 
 // Original game-specific musical phrases, not extracted from another work.
 // Backing, pitch and cue timing are authored together in integer musical ticks.
@@ -10,8 +10,8 @@ const styles={
  saber:{title:'Orbital Break',bpm:128,roots:[38,34,41,36,38,34,41,43],chords:[[53,57,62],[53,58,62],[53,57,60],[55,60,64],[53,57,62],[53,58,62],[53,57,60],[55,58,62]],melody:[[62,65,69,65],[58,62,65,62],[60,65,69,72],[64,67,72,67],[69,65,62,65],[70,65,62,58],[69,72,65,60],[67,62,65,62]]},
  angklung:{title:'Bamboo Morning',bpm:92,roots:[48,43,45,41,48,45,41,43],chords:[[48,55,64],[43,50,59],[45,52,60],[41,48,57],[48,55,64],[45,52,60],[41,48,57],[43,50,59]],melody:[[60,64,62,67],[67,71,69,65],[69,72,67,64],[65,64,62,60],[60,62,64,67],[69,67,64,62],[65,69,72,71],[67,65,62,60]]}
 } as const;
-export type PerformanceCue=AuthoredCue&{note:TimedNote;pitch:number};
-export type PerformanceTrack={title:string;duration:number;score:CompiledScore;cues:PerformanceCue[]};
+export type PerformanceCue=AuthoredCue&{note:TimedNote;pitch:number;slashDirection?:SlashDirection};
+export type PerformanceTrack={title:string;duration:number;score:CompiledScore;cues:PerformanceCue[];directional?:boolean};
 export function makePerformance(mode:MotionGameId,level:MotionLevel,practice=false):PerformanceTrack{
  const style=styles[mode],P=PPQ,lead=4*P,bars=practice?4:16,notes:ScoreNote[]=[];
  const add=(tick:number,length:number,pitch:number,velocity:number,part:'backing'|'player',instrument:string,lane?:MotionDirection)=>notes.push({id:'n'+notes.length,tick,length,pitch,velocity,part,instrument,lane});
@@ -20,12 +20,14 @@ export function makePerformance(mode:MotionGameId,level:MotionLevel,practice=fal
  for(let bar=0;bar<bars;bar++){
   const idx=bar%8,base=lead+bar*4*P,root=style.roots[idx],chord=style.chords[idx],melody=style.melody[idx];
   // Layered harmony, moving bass and syncopated percussion; no player melody in backing.
-  chord.forEach((pitch,j)=>add(base+j*30,4*P-j*30-90,pitch,.26,'backing','pad'));
+  chord.forEach((pitch,j)=>add(base+j*30,4*P-j*30-90,pitch,bar%8<4?.20:.30,'backing','pad'));
+  if(bar%8>=2)for(let k=0;k<4;k++)add(base+k*P+P*.75|0,Math.floor(P*.18),chord[(k+bar)%chord.length]+12,.24,'backing','pluck');
   for(let b=0;b<4;b++){
    add(base+b*P,(mode==='saber'? .58:.77)*P|0,root+(b===2?7:b===3&&bar%4===3?12:0),b===0?.66:.48,'backing','bass');
    if(bar>=8&&bar<12&&b%2===1)add(base+b*P+P/2,180,root+12,.35,'backing','bass');
    if(b===0||b===2||mode==='saber')add(base+b*P,100,36,b===0?.86:.65,'backing','kick');
    if(b%2===1)add(base+b*P,120,38,.53,'backing','snare');
+   if(bar%4===3&&b===3){add(base+b*P+P/2,70,38,.44,'backing','snare');add(base+b*P+P*.75|0,70,38,.37,'backing','snare')}
    for(let h=0;h<2;h++)add(base+b*P+h*P/2,58,42,h?.23:.33,'backing','hat');
    if((bar>=8||bar%4===2||bar%4===3)&&b%2===0)add(base+b*P+P/2,Math.floor(P*.35),chord[(bar+b)%chord.length]+12,.29,'backing','pluck');
   }
@@ -46,8 +48,8 @@ export function makePerformance(mode:MotionGameId,level:MotionLevel,practice=fal
   }
  }
  const endTick=lead+bars*4*P+P,score=compileScore({title:practice?'Practice · '+style.title:style.title,tempos:[{tick:0,bpm:style.bpm}],endTick,notes});
- const cues=score.cues.map((note,id):PerformanceCue=>({id,at:note.at,end:mode==='saber'||note.end-note.at<.36?note.at:note.end,direction:note.lane!,accent:1,lane:mode==='angklung'?bambooPitches.indexOf(note.pitch as BambooPitch):0,difficulty:level,pitch:note.pitch,note}));
- return {title:score.title,score,cues,duration:score.duration};
+ const cues=score.cues.map((note,id):PerformanceCue=>({id,at:note.at,end:mode==='saber'||note.end-note.at<.36?note.at:note.end,direction:note.lane!,accent:1,lane:mode==='angklung'?bambooPitches.indexOf(note.pitch as BambooPitch):0,difficulty:level,pitch:note.pitch,note,slashDirection:mode==='saber'&&level>=3&&id%3===2?(['up-left','down-right','up-right','down-left'] as const)[Math.floor(id/3)%4]:undefined}));
+ return {title:score.title,score,cues,duration:score.duration,directional:mode==='saber'};
 }
 export type PerformanceSound=
  |{type:'note';note:TimedNote;hold:boolean;time:number}
@@ -57,12 +59,12 @@ export type PerformanceSound=
 type ActiveHold={cue:PerformanceCue;started:number;covered:number;last:number;gap:number;voice:boolean};
 export class PerformanceRound{
  readonly outcomes=new Map<number,V067Outcome>();score=0;combo=0;bestCombo=0;blade=bladeFor({x:0,y:0});
- readonly activePitches=new Set<number>();private activeSeats=new Map<string,number>();private tracker=new SweepTracker(.22);private current:LiveInput=emptyInput;
+ readonly activePitches=new Set<number>();private activeSeats=new Map<string,number>();private tracker:SweepTracker;lastSlash:{direction:SlashDirection;time:number}|null=null;private current:LiveInput=emptyInput;
  private strokeUsed=false;private previousTime=0;private lastTime=0;private previousPosition={x:0,y:0};private bladeVector={x:0,y:-1};private hold:ActiveHold|null=null;
  private judge:SustainedNoteJudge;private shake:AngklungInput;
  readonly cues:PerformanceCue[];
  constructor(readonly mode:MotionGameId,readonly track:PerformanceTrack,readonly level:MotionLevel,private sound:(event:PerformanceSound)=>void){
-  this.cues=track.cues;this.judge=new SustainedNoteJudge(track.score,this.window());
+  this.tracker=new SweepTracker(.22,180,!!track.directional&&level>=3);this.cues=track.cues;this.judge=new SustainedNoteJudge(track.score,this.window());
   this.shake=new AngklungInput(action=>{this.judge.event(action);if(action.type==='attack')this.activeSeats.set(action.seat,action.pitch);else this.activeSeats.delete(action.seat);this.activePitches.clear();this.activeSeats.forEach(p=>this.activePitches.add(p));this.sound({type:'bamboo',action})});
  }
  get accuracy(){return this.cues.length?Math.round([...this.outcomes.values()].reduce((n,o)=>n+(o.grade==='perfect'?1:o.grade==='good'?.72:0),0)/this.cues.length*100):0}
@@ -86,6 +88,12 @@ export class PerformanceRound{
    const prev=this.previousTime;this.previousTime=time;
    const result=this.tracker.sample(p);
    if(!result.position)return;
+   if(this.track.directional){
+    if(!result.sweep)return;
+    const direction=result.sweep.direction;this.lastSlash={direction,time};const vector=slashVector(direction);this.blade=bladeFor({x:vector.x*.48,y:vector.y*.48},vector);
+    const c=this.cues.filter(c=>!this.outcomes.has(c.id)&&(c.slashDirection??c.direction)===direction&&Math.abs(time-c.at)<=this.window()).sort((a,b)=>Math.abs(time-a.at)-Math.abs(time-b.at))[0];
+    if(c){this.result(c,Math.abs(time-c.at)<.14?'perfect':'good',time);this.sound({type:'cut',time})}return;
+   }
    const position=result.position,oldBlade=this.blade,dx=position.x-this.previousPosition.x,dy=position.y-this.previousPosition.y,n=Math.hypot(dx,dy);
    if(prior.valid&&n>.012)this.bladeVector={x:dx/n,y:dy/n};
    this.previousPosition=position;this.blade=bladeFor(position,this.bladeVector);

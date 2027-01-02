@@ -1,3 +1,4 @@
+import {publishControllerRoute} from './UniversalConsole';
 import {gameAudio} from './audio';
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {useMotionRelay} from './PlayverseRelay';
@@ -50,6 +51,7 @@ export function SpinClash({onBack,sfxVolume}:{onBack:()=>void;sfxVolume:number})
  const allReady=!phone||(relay.online&&connected.slice(0,cfg.count).every(Boolean));
  const resolvedNames=names.map((v,i)=>v.trim()||'Player '+(i+1));
  const titleFor=(id:number|null)=>id===null?'Draw':cfg.format==='team'?'Team '+(id===0?'A':'B'):resolvedNames[id]??'Player '+(id+1);
+ useEffect(()=>{publishControllerRoute(relay.room?'?motion='+relay.room.code+'&game=spin-clash':'');return()=>publishControllerRoute('')},[relay.room?.code]);
  const start=(next=false)=>{if(!allReady||!data?.readyModel)return;setPhase('battle');scene.current?.start(phone,next)};
  const back=()=>{if(phase==='battle'){if((data?.playing||data?.armed)&&!window.confirm('Leave the current match?'))return;scene.current?.reset();setPhase('arena');return}if(phase==='mode')onBack();else setPhase(phaseNames[phaseNames.indexOf(phase)-1])};
  const full=()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void shell.current?.requestFullscreen?.().catch(()=>{})};

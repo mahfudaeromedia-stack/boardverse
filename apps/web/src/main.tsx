@@ -35,6 +35,7 @@ import {VictoryScene,captureTheme} from './Celebrations';
 import './style.css';
 import './playverse.css';
 import './foundation.css';
+import {UniversalHost,UniversalPhone,publishControllerRoute} from './UniversalConsole';
 import {WorldMenu} from './PlayverseWorld';
 
 import {isAdventure,type AdventureId} from '../../../packages/games/motion-adventure';
@@ -42,6 +43,7 @@ import {isSport,type SportGameId} from '../../../packages/games/motion-sports';
 
 import type {ExpansionGame} from '../../../packages/games/classic-expansion';
 import {motionWorld} from '../../../packages/games/living-worlds';
+const Fighter=lazy(()=>import('./StickmanFighter').then(m=>({default:m.StickmanFighter})));
 const SpinClash=lazy(()=>import('./SpinClash').then(m=>({default:m.SpinClash})));
 const SpinController=lazy(()=>import('./SpinClash').then(m=>({default:m.SpinController})));
 const MotionGame=lazy(()=>import('./MotionGames').then(m=>({default:m.MotionGame})));
@@ -88,7 +90,7 @@ function App(){
  const [profiles,setProfiles]=useState(initialProfiles),[payment,setPayment]=useState<'manual'|'auto'>('manual'),[cinematic,setCinematic]=useState<'full'|'quick'|'off'>('full');
  const [adventureMode,setAdventureMode]=useState<AdventureId>('punch');
  const [sportMode,setSportMode]=useState<SportGameId>('strike');
- const [screen,setScreen]=useState<'home'|'lobby'|'setup'|'game'|'modern'|'music'|'motion'|'tabletop'|'playground'|'strategy'|'expansion'|'sports'|'sport'|'adventure'|'challenge'|'spin'>('home');
+ const [screen,setScreen]=useState<'home'|'lobby'|'setup'|'game'|'modern'|'music'|'motion'|'tabletop'|'playground'|'strategy'|'expansion'|'sports'|'sport'|'adventure'|'challenge'|'spin'|'fighter'>('home');
  const [expansionGame,setExpansionGame]=useState<ExpansionGame>('congklak');
  const [motionMode,setMotionMode]=useState<MotionGameId>('rhythm');
  const [game,setGame]=useState<GameId>('ludo'),[theme,setTheme]=useState<ThemeId>('royal'),[players,setPemain]=useState(4),[mode,setMode]=useState<'local'|'ai'>('ai'),[view,setView]=useState<'2D'|'3D'>('3D'),[cycles,setCycles]=useState(1),[rules,setRules]=useState<'basic'|'advanced'>('basic'),[auction,setAuction]=useState(false),[camera,setCamera]=useState<'player'|'all'>('all');
@@ -165,17 +167,20 @@ function App(){
  useEffect(()=>{if(screen==='game'&&state&&(state.config.view!==view||state.config.camera!==camera))setState(s=>s?{...s,config:{...s.config,view,camera}}:s)},[screen,view,camera,state?.config.view,state?.config.camera]);
  const fullscreen=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else setNotice('Mode layar penuh tidak didukung browser ini.')}catch{setNotice('Aktifkan layar penuh melalui browser.')}};
  const back=()=>{if(busyRef.current)return;gameAudio.stopVictory();host.close();setShake(0);setReplay(null);setRevealing(false);if(shakeTimer.current)clearTimeout(shakeTimer.current);if(timer.current)clearTimeout(timer.current);setRolling(false);setScreen('home');setHistory(false)};
+ useEffect(()=>{publishControllerRoute(screen==='game'&&host.room?'?join='+host.room.code:'');return()=>{if(screen==='game')publishControllerRoute('')}},[screen==='game',host.room?.code]);
  const activeTheme=themeOf(screen==='game'&&state?state.config.theme:theme);const p=state?.players[state.active];
- useEffect(()=>gameAudio.setTheme(screen==='expansion'?'jungle':screen==='sport'||screen==='sports'||screen==='adventure'||screen==='challenge'||screen==='spin'?'galactic':activeTheme.id,screen==='game'||screen==='home'||screen==='modern'||screen==='music'||screen==='expansion'||screen==='sport'||screen==='sports'||screen==='adventure'||screen==='challenge'&&adventureMode!=='drum'||screen==='spin',screen==='spin'?'spin-clash-menu':undefined),[activeTheme.id,screen,adventureMode]);
+ useEffect(()=>gameAudio.setTheme(screen==='expansion'?'jungle':screen==='sport'||screen==='sports'||screen==='adventure'||screen==='challenge'||screen==='spin'||screen==='fighter'?'galactic':activeTheme.id,screen==='game'||screen==='home'||screen==='modern'||screen==='music'||screen==='expansion'||screen==='sport'||screen==='sports'||screen==='adventure'||screen==='challenge'&&adventureMode!=='drum'||screen==='spin'||screen==='fighter',screen==='fighter'?'stickman-fighter':screen==='spin'?'spin-clash-menu':undefined),[activeTheme.id,screen,adventureMode]);
  const canAct=!!state&&!p?.bot&&!busy&&!cameraMoving&&ready;
  useEffect(()=>{if(screen!=='game'||!canAct||state?.phase!=='roll'||settings||history||receipt||shake>0)return;const handler=(e:KeyboardEvent)=>{if(e.code==='Space'&&!e.repeat&&!(e.target instanceof HTMLElement&&e.target.closest('input,select,button,textarea'))){e.preventDefault();roll()}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler)},[screen,canAct,state,settings,history,receipt,shake]);
  const move=(i:number)=>{if(canAct&&state?.phase==='select'&&legalMoves(state).includes(i))dispatch({type:'move',piece:i})};
  let pending=state&&state.pending!==null?propertyTiles(state.config.theme)[state.pending]:null;
  return <main className={'app '+screen+' theme-'+activeTheme.id+(screen==='game'&&state?.config.game==='ludo'?' ludo-table':'')} style={{'--theme-accent':activeTheme.accent,'--theme-dark':activeTheme.dark,'--theme-ground':activeTheme.ground,'--theme-sky':activeTheme.sky,'--scene-art':sceneArt(activeTheme.id)} as React.CSSProperties}>
+ <UniversalHost screen={screen} title={screen==='fighter'?'Stickman Fighter':screen==='sport'?sportMode:screen==='motion'?motionMode:screen==='expansion'?expansionGame:screen==='game'?games[game].name:'Playverse'} onHome={()=>{if(screen==='game'){if(!busy&&!rolling)back()}else setScreen('home')}} onMenu={()=>setSettings(v=>!v)}/>
+ {screen==='fighter'&&<Fighter onBack={()=>setScreen('adventure')}/>}
  {screen==='home'&&<WorldMenu mode="home" onWorld={world=>setScreen(world==='classic'?'lobby':world==='motion'?'modern':'music')} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
  {(screen==='modern'||screen==='music')&&<WorldMenu mode={screen==='modern'?'motion':'music'} onBack={()=>setScreen('home')} onChoose={m=>{setMotionMode(m);setScreen('motion')}} onSpin={screen==='modern'?()=>setScreen('spin'):undefined} onSports={screen==='modern'?()=>setScreen('sports'):undefined} onDrum={screen==='music'?()=>{setAdventureMode('drum');setScreen('challenge')}:undefined} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
  {screen==='sports'&&<WorldMenu mode="sports" onAdventure={()=>setScreen('adventure')} onBack={()=>setScreen('modern')} onSportChoose={g=>{setSportMode(g);setScreen('sport')}} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
- {screen==='adventure'&&<WorldMenu mode="adventure" onBack={()=>setScreen('sports')} onAdventureChoose={g=>{setAdventureMode(g);setScreen('challenge')}} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
+ {screen==='adventure'&&<WorldMenu mode="adventure" onBack={()=>setScreen('sports')} onFighter={()=>setScreen('fighter')} onAdventureChoose={g=>{setAdventureMode(g);setScreen('challenge')}} onFullscreen={fullscreen} onSettings={()=>setSettings(true)}/>}
  {screen==='challenge'&&<MotionAdventure key={adventureMode} game={adventureMode} onBack={()=>setScreen(adventureMode==='drum'?'music':'adventure')} onHome={()=>setScreen('home')}/>}
  {screen==='sport'&&<MotionSport key={sportMode} game={sportMode} onBack={()=>setScreen('sports')} onHome={()=>setScreen('home')}/>}
  {screen==='spin'&&<SpinClash onBack={()=>setScreen('modern')} sfxVolume={audioLevels.sfx*audioLevels.master}/>}
@@ -206,9 +211,9 @@ function App(){
  {history&&<aside className="history-sheet parchment"><button className="close" onClick={()=>setHistory(false)}>×</button><h2>Game history</h2>{state.log.map((v,i)=><p key={i}>{v}</p>)}</aside>}</>}
  {host.open&&state&&screen==='game'&&<HostPanel host={host} state={state}/>}
  {notice&&<div className="notice">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
- {settings&&<GameSettings theme={activeTheme} screen={screen==='home'||screen==='modern'||screen==='music'||screen==='motion'||screen==='tabletop'||screen==='playground'||screen==='strategy'||screen==='expansion'||screen==='sports'||screen==='sport'||screen==='adventure'||screen==='challenge'||screen==='spin'?'lobby':screen} view={view} camera={camera} quality={quality} audio={audioLevels} cinematic={cinematic} showCinematic={screen==='lobby'||(screen==='game'?state?.config.game==='ludo':game==='ludo')} roomCode={host.room?.code} connected={host.clients.filter(c=>c.online).length}
+ {settings&&<GameSettings theme={activeTheme} screen={screen==='home'||screen==='modern'||screen==='music'||screen==='motion'||screen==='tabletop'||screen==='playground'||screen==='strategy'||screen==='expansion'||screen==='sports'||screen==='sport'||screen==='adventure'||screen==='challenge'||screen==='spin'||screen==='fighter'?'lobby':screen} view={view} camera={camera} quality={quality} audio={audioLevels} cinematic={cinematic} showCinematic={screen==='lobby'||(screen==='game'?state?.config.game==='ludo':game==='ludo')} roomCode={host.room?.code} connected={host.clients.filter(c=>c.online).length}
  onView={v=>{setView(v);if(screen==='game')setState(s=>s?{...s,config:{...s.config,view:v}}:s)}} onCamera={v=>{setCamera(v);setState(s=>s?{...s,config:{...s.config,camera:v}}:s);setReset(n=>n+1)}} onReset={()=>{setReset(n=>n+1);setSettings(false)}} onFullscreen={fullscreen} onQuality={qualityChange} onAudio={(key,value)=>setAudioLevels(v=>({...v,[key]:value}))} onCinematic={m=>{setCinematic(m);setState(s=>s?{...s,config:{...s.config,cinematic:m}}:s)}} onDevice={()=>{setSettings(false);if(screen==='game')host.setOpen(true);else location.assign('?join=')}} onClose={()=>setSettings(false)}/>}
  </main>
 }
-const query=new URLSearchParams(location.search);createRoot(document.getElementById('root')!).render(<RouteBoundary><Suspense fallback={<div className="pv-route-loading" role="status"><i/><strong>Preparing your game…</strong></div>}>{query.has('classic')?<ClassicController/>:query.has('motion')?(query.get('game')==='spin-clash'?<SpinController/>:isSport(query.get('game'))||isAdventure(query.get('game'))?<SportsController/>:<MotionControllerApp/>):query.has('join')?<ControllerApp/>:<App/>}</Suspense></RouteBoundary>);
+const query=new URLSearchParams(location.search);createRoot(document.getElementById('root')!).render(<RouteBoundary><Suspense fallback={<div className="pv-route-loading" role="status"><i/><strong>Preparing your game…</strong></div>}>{query.has('console')?<UniversalPhone/>:query.has('classic')?<ClassicController/>:query.has('motion')?(query.get('game')==='spin-clash'?<SpinController/>:isSport(query.get('game'))||isAdventure(query.get('game'))?<SportsController/>:<MotionControllerApp/>):query.has('join')?<ControllerApp/>:<App/>}</Suspense></RouteBoundary>);
 if(import.meta.env.PROD&&'serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(console.warn));
