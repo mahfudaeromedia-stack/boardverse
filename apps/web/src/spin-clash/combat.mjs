@@ -87,7 +87,7 @@ export function updateCombat(s,dt,emit){
  for(const p of s.players){
   if(p.reaction&&(!p.active||s.resultLocked||s.time>=p.reaction.until))p.reaction=null;
   if(p.skill&&(!p.active||s.time>=p.skill.until||s.resultLocked)){emit({kind:'skillEnd',id:p.id,element:p.skill.element});p.skill=null}
-  if(s.rules.mode==='elemental'&&p.active&&!s.resultLocked)p.charge=clamp(p.charge+3.0*dt,0,100);
+  if(s.rules.mode==='elemental'&&p.active&&!s.resultLocked)p.charge=clamp(p.charge+5.0*dt,0,100);
  }
  if(s.rules.mode!=='elemental'||s.resultLocked)return;
  for(const p of s.players)reactionModifier(s,p,dt);
@@ -117,9 +117,15 @@ export function chargeHit(s,a,b,strength){
  if(s.rules.mode!=='elemental'||s.resultLocked||!isOpponent(a,b))return;
  const gain=2+strength*3;a.charge=clamp(a.charge+gain,0,100);b.charge=clamp(b.charge+gain,0,100);
 }
+export function controlElemental(s,id,action,x=0,y=0,emit=()=>{}){
+ const p=s.players[id];if(s.rules.mode!=='elemental'||s.done||s.resultLocked||!p?.active)return false;
+ if(action==='steer'){if(!Number.isFinite(x)||!Number.isFinite(y))return false;const n=Math.max(1,Math.hypot(x,y));p.steer={x:x/n,y:y/n,until:s.time+.25};return true}
+ if(action==='boost'&&p.charge>=25&&s.time>=(p.boostUntil??0)&&Math.abs(p.omega)<p.initialOmega*.98){p.charge-=25;p.boostUntil=s.time+2.5;p.omega=Math.sign(p.omega)*Math.min(p.initialOmega,Math.abs(p.omega)+p.initialOmega*.22);emit({kind:'boost',id,element:p.element,x:p.x,y:p.y,strength:.7});return true}
+ return false;
+}
 export function motionModifiers(s,p){
  if(s.rules.mode!=='elemental'||s.resultLocked)return {drive:1,friction:1,ax:0,ay:0};
- let frost=0,ax=0,ay=0;
+ let frost=0,ax=0,ay=0;if(p.steer&&s.time<p.steer.until){ax=82*p.steer.x;ay=82*p.steer.y;}
  for(const q of s.players){
   if(!q.active||!isOpponent(p,q))continue;
   const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);

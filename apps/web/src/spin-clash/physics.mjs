@@ -2,7 +2,7 @@
 // Planar contact solver with spin and approximate gyroscopic lean; not full 3D rigid-body dynamics.
 import {R,ARENAS,gateAt,slope} from './arena.mjs';
 import {outlines,assemble} from './components.mjs';
-import {makeRules,initCombat,beginSkill,updateCombat,chargeHit,motionModifiers,contactModifiers,elementalContact,decideRound} from './combat.mjs';
+import {controlElemental,makeRules,initCombat,beginSkill,updateCombat,chargeHit,motionModifiers,contactModifiers,elementalContact,decideRound} from './combat.mjs';
 export {R};
 export const DT=1/240;
 export const TYPES={
@@ -28,6 +28,7 @@ const cos=Math.cos,sin=Math.sin;
 export function energy(p){return .5*p.mass*(p.vx*p.vx+p.vy*p.vy)+.5*p.inertia*p.omega*p.omega}
 function event(s,e){s.count++;if(e.kind==='impact'){e.pose=s.players.map(p=>({id:p.id,x:p.x,y:p.y,theta:p.theta,tiltX:p.tiltX,tiltY:p.tiltY,active:p.active,out:p.out,stopped:p.stopped,omega:p.omega}));s.lastImpact={...e,time:s.time,seq:s.count}}s.events.push({...e,time:s.time,seq:s.count});if(s.events.length>192)s.events.shift()}
 function eliminate(s,p,kind){p.active=false;p.eliminatedAt=s.time;p[kind]=true;event(s,{kind,id:p.id,x:p.x,y:p.y,strength:0})}
+export function elementalControl(s,id,action,x,y){return controlElemental(s,id,action,x,y,e=>event(s,e))}
 export function activateSkill(s,id,ultimate=false){return beginSkill(s,id,ultimate,e=>event(s,e))}
 export function step(s,dt=DT){
  if(s.done)return;

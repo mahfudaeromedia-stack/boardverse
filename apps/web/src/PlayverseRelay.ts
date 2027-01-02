@@ -24,7 +24,8 @@ export function useMotionRelay(role:'host'|'controller',enabled:boolean,code:str
   if(s.ws?.readyState===WebSocket.OPEN&&!s.polling){s.ws.send(JSON.stringify(value));return}
   if(value.type==='spin-action'){
    // Preserve launcher and skill edges on HTTP fallback; heartbeats are coalesced.
-   if(s.queued.length>=12)s.queued=s.queued.filter(e=>e.action!=='heartbeat').slice(-10);
+   if(value.action==='steer')s.queued=s.queued.filter(e=>e.action!=='steer');
+   if(s.queued.length>=12)s.queued=s.queued.filter(e=>e.action!=='heartbeat'&&e.action!=='steer').slice(-10);
    if(value.action==='heartbeat'&&s.queued.some(e=>e.action==='heartbeat'))return;
    s.queued.push(value);if(s.sendBusy)return;
    const pump=()=>{if(!s.alive||!s.queued.length){s.sendBusy=false;return}const v=s.queued.shift();s.sendBusy=true;void roomApi('spin-action',{...s.room,role,...v}).catch(()=>{}).finally(pump)};pump();return;

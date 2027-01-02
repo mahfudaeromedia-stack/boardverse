@@ -1,14 +1,14 @@
 // Original nonmusical metallic impact synthesis: pressure transient, metal modes and short resonant body.
 export function impactWave(sampleRate,variant=0,wall=false){
- const n=Math.round(sampleRate*(wall?.42:.52)),d=new Float32Array(n);let rng=(1234567+variant*17619+(wall?1771:0))>>>0,lp=0;
+ const n=Math.round(sampleRate*(wall?.36:.53)),d=new Float32Array(n);let rng=(1234567+variant*17619+(wall?1771:0))>>>0,lp=0;
  const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296*2-1};
  let max=0;
  for(let i=0;i<n;i++){
   const t=i/sampleRate,noise=rand();lp+=.18*(noise-lp);
-  const attack=Math.min(1,t/.0012),transient=(noise-lp)*Math.exp(-t*95)*.78;
-  const bass=Math.sin(2*Math.PI*(105*t-38*t*t))*Math.exp(-t*22)*.95;
+  const attack=Math.min(1,t/.0012),transient=(noise-lp)*Math.exp(-t*110)*.96;
+  const bass=(Math.sin(2*Math.PI*(91*t-34*t*t))+.32*Math.sin(2*Math.PI*49*t))*Math.exp(-t*20)*1.1;
   const modes=(Math.sin(2*Math.PI*(wall?480:690)*(1+variant*.035)*t)*.39*Math.exp(-t*18)+Math.sin(2*Math.PI*(wall?1017:1319)*(1-variant*.021)*t)*.32*Math.exp(-t*25)+Math.sin(2*Math.PI*(wall?2210:2890)*(1+variant*.018)*t)*.17*Math.exp(-t*44)+Math.sin(2*Math.PI*4140*t)*.10*Math.exp(-t*68));
-  const scrape=(noise*.42+lp*.58)*Math.exp(-t*17)*.21;
+  const scrape=(noise*.42+lp*.58)*Math.exp(-t*17)*.25;
   const tail=Math.min(1,(n-i)/(.03*sampleRate));const v=Math.tanh((transient+bass+modes+scrape)*1.35)*attack*tail;
   d[i]=v;max=Math.max(max,Math.abs(v))
  }

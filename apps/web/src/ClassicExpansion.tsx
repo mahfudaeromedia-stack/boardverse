@@ -4,10 +4,11 @@ import {StrategyPlay} from './StrategyGames';
 import {HeritagePlay} from './HeritageGames';
 import {gameAudio} from './audio';
 import './classic-expansion.css';
+import {ClassicGesture} from './ClassicGesture';
 import {ClassicSession,useClassicInput,useClassicRemote,useClassicPlayer,type ClassicView} from './ClassicSession';
 
 function CongklakGame({paused}:{paused:boolean}){
- const player=useClassicPlayer();
+ const player=useClassicPlayer(),remote=useClassicRemote();
  const [s,set]=useState(newCongklak),[frame,setFrame]=useState<number[]|null>(null),[lit,setLit]=useState(-1),[held,setHeld]=useState(0),[stage,setStage]=useState(''),board=useRef<HTMLDivElement>(null),active=useRef(true),busy=useRef(false),flying=useRef(new Set<HTMLElement>());
  useEffect(()=>{active.current=true;return()=>{active.current=false;for(const el of flying.current){el.getAnimations().forEach(a=>a.cancel());el.remove()}flying.current.clear()}},[]);
  const fly=async(from:number,to:number,count:number,duration:number)=>{
@@ -18,7 +19,11 @@ function CongklakGame({paused}:{paused:boolean}){
    const arc=Math.min(84,Math.max(20,Math.hypot(dx,dy)*.28));const anim=el.animate([{transform:'translate(-50%,-50%) scale(.9)'},{transform:'translate(calc(-50% + '+(dx*.48+j*3)+'px),calc(-50% + '+(dy*.48-arc-j*4)+'px)) rotate(85deg) scale(1.2)',offset:.49},{transform:'translate(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px)) rotate(170deg) scale(.8)'}],{duration,delay:j*22,easing:'linear',fill:'forwards'});return anim.finished.catch(()=>{}).finally(()=>{el.remove();flying.current.delete(el)})});
   await Promise.all(nodes);
  };
- const play=async(i:number)=>{if(paused||busy.current)return;const {next,moves}=congklakMotion(s,i);if(next===s)return;busy.current=true;const visible=[...s.pits];let hand=visible[i];visible[i]=0;setFrame([...visible]);setHeld(hand);setLit(i);setStage('Sowing seeds');
+ const play=async(i:number)=>{if(paused||busy.current)return;const {next,moves}=congklakMotion(s,i);if(next===s)return;busy.current=true;const visible=[...s.pits];let hand=visible[i];visible[i]=0;setFrame([...visible]);setHeld(hand);setLit(i);setStage('Picking up seeds');
+  // Lift a visible cluster from the chosen pit first; then sow each seed on arrival.
+  const origin=board.current?.querySelector<HTMLElement>('[data-pit="'+i+'"]')?.getBoundingClientRect();
+  if(origin){const nodes=Array.from({length:Math.min(hand,7)},(_,j)=>{const e=document.createElement('span');e.className='congklak-flying-seed';e.style.left=(origin.left+origin.width/2+(j%3-1)*7)+'px';e.style.top=(origin.top+origin.height/2+Math.floor(j/3)*5)+'px';e.setAttribute('aria-hidden','true');document.body.appendChild(e);flying.current.add(e);return e.animate([{transform:'translate(-50%,-50%) scale(.7)',opacity:1},{transform:'translate(-50%,-140%) scale(1.18)',opacity:1},{transform:'translate(-50%,-170%) scale(.8)',opacity:0}],{duration:230,delay:j*18,fill:'forwards'}).finished.catch(()=>{}).finally(()=>{e.remove();flying.current.delete(e)})});await Promise.all(nodes)}
+  if(!active.current)return;
   for(const m of moves){if(!active.current)return;setLit(m.to);setStage(m.kind==='capture'?'Capturing seeds':m.kind==='sweep'?'Collecting remaining seeds':'Sowing seeds');
    if(m.kind!=='sow'){visible[m.from]-=m.count;setFrame([...visible])}
    await fly(m.from,m.to,m.count,m.kind==='sow'?210:380);if(!active.current)return;
@@ -29,7 +34,7 @@ function CongklakGame({paused}:{paused:boolean}){
  useClassicInput(s.done||frame||paused?null:s.turn,{message:s.done?'Game complete':frame?'Sowing seeds':paused?'Paused':'Choose a pit',columns:4,buttons:[0,1,2,3,4,5,6].map(i=>({id:'pit:'+ (s.turn*8+i),label:'Pit '+(i+1)+' · '+s.pits[s.turn*8+i],disabled:!s.pits[s.turn*8+i]}))},id=>void play(Number(id.split(':')[1])));
  const pits=frame??s.pits;
  const pit=(i:number,large=false)=><button key={i} data-pit={i} className={'seed-pit '+(large?'store-pit ':'')+(lit===i?'sowing ':'')} disabled={paused||large||!!frame||s.done||Math.floor(i/8)!==s.turn||!pits[i]} onClick={()=>play(i)} aria-label={(large?player(i===7?0:1)+' store':'Pit '+(i%8+1))+', '+pits[i]+' seeds'}><span className="seed-cluster">{Array.from({length:Math.min(pits[i],35)},(_,j)=><i key={j} style={{'--seed-x':(50+Math.cos(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-y':(50+Math.sin(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-r':j*37+'deg'} as CSSProperties}/>)}</span><b>{pits[i]}</b></button>;
- return <><div className="table-status" role="status">{s.done?(s.pits[7]===s.pits[15]?'Draw':player(s.pits[7]>s.pits[15]?0:1)+' wins!'):frame?stage+(held?' · '+held+' in hand':'')+'…':player(s.turn)+' · Choose a pit'}</div><div className="congklak-table"><div className="congklak-seat">{player(1)} · {pits[15]} collected</div><div ref={board} className="congklak-board">{pit(15,true)}<div className="pit-rows"><div>{[14,13,12,11,10,9,8].map(i=>pit(i))}</div><div>{[0,1,2,3,4,5,6].map(i=>pit(i))}</div></div>{pit(7,true)}</div><div className="congklak-seat">{player(0)} · {pits[7]} collected</div></div><p className="table-rule">Family rules · Sow counterclockwise, skip the rival store. Land in your store for another turn; land in an empty own pit to capture opposite seeds.</p></>
+ return <><div className="table-status" role="status">{s.done?(s.pits[7]===s.pits[15]?'Draw':player(s.pits[7]>s.pits[15]?0:1)+' wins!'):frame?stage+(held?' · '+held+' in hand':'')+'…':player(s.turn)+' · Choose a pit'}</div><div className="congklak-table"><div className="congklak-seat">{player(1)} · {pits[15]} collected</div><div ref={board} className="congklak-board">{pit(15,true)}<div className="pit-rows"><div>{[14,13,12,11,10,9,8].map(i=>pit(i))}</div><div>{[0,1,2,3,4,5,6].map(i=>pit(i))}</div></div>{pit(7,true)}</div><div className="congklak-seat">{player(0)} · {pits[7]} collected</div></div>{!remote?.remote&&<ClassicGesture items={Array.from({length:7},(_,i)=>({id:String(s.turn*8+i),label:'Pit '+(i+1),disabled:!pits[s.turn*8+i]}))} columns={4} disabled={paused||!!frame||s.done} onPick={id=>void play(Number(id))}/>}<p className="table-rule">Family rules · Sow counterclockwise, skip the rival store. Land in your store for another turn; land in an empty own pit to capture opposite seeds.</p></>
 }
 function CheckersGame({paused}:{paused:boolean}){
  const player=useClassicPlayer();
