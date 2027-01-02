@@ -14,6 +14,13 @@ export const TYPES={
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 const hypot=Math.hypot;
 export function reach(theta,angle,ring="tri"){const OUTLINE=outlines[ring]||outlines.tri,n=OUTLINE.length,t=((angle+theta)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)*n/(2*Math.PI),i=Math.floor(t),j=(i+1)%n,f=t-i;return {radius:OUTLINE[i][0]*(1-f)+OUTLINE[j][0]*f,part:OUTLINE[f<.5?i:j][1]}}
+// Convex support of the authored ring outline, plus a bounded allowance for lean.
+const supportTables=Object.fromEntries(Object.entries(outlines).map(([key,pts])=>[key,Array.from({length:360},(_,i)=>Math.max(...pts.map(([r],j)=>r*Math.cos(j*2*Math.PI/pts.length-i*Math.PI/180))))]));
+export function contactSupport(p,angle){
+ const table=supportTables[p.ring]??supportTables.tri,t=((angle+p.theta)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)*180/Math.PI,i=Math.floor(t);
+ const tilt=p.stopped?.72:Math.hypot(p.tiltX||0,p.tiltY||0);
+ return Math.max(table[i],table[(i+1)%360])+Math.min(.95,1.4*Math.abs(Math.sin(tilt)))+.035;
+}
 export function isGate(angle,arena='knockout'){return gateAt(arena,angle)}
 export function createMatch(configs,arena='gravity',options={}){
  if(!ARENAS[arena])throw Error('Unknown arena');
@@ -61,15 +68,15 @@ export function step(s,dt=DT){
   if(Math.abs(p.omega)<5.5){p.omega=0;p.vx=0;p.vy=0;eliminate(s,p,'stopped')}
  }
  // Multiple solver passes resolve simultaneous contacts. Impulse applies only to approaching bodies.
- for(let pass=0;pass<3;pass++)for(let i=0;i<s.players.length;i++)for(let j=i+1;j<s.players.length;j++){
-  const a=s.players[i],b=s.players[j];if(!a.active||!b.active)continue;
+ for(let pass=0;pass<5;pass++)for(let i=0;i<s.players.length;i++)for(let j=i+1;j<s.players.length;j++){
+  const a=s.players[i],b=s.players[j];if(a.out||b.out||(!a.active&&!b.active))continue;
   const dx=b.x-a.x,dy=b.y-a.y,d=hypot(dx,dy);
-  if(d>a.radius+b.radius)continue;
-  const angle=Math.atan2(dy,dx),ra=reach(a.theta,angle,a.ring),rb=reach(b.theta,angle+Math.PI,b.ring),min=ra.radius+rb.radius;
+  if(d>a.radius+b.radius+2.4)continue;
+  const angle=Math.atan2(dy,dx),ra=reach(a.theta,angle,a.ring),rb=reach(b.theta,angle+Math.PI,b.ring),min=contactSupport(a,angle)+contactSupport(b,angle+Math.PI);
   if(d>=min)continue;
   const nx=d>1e-7?dx/d:1,ny=d>1e-7?dy/d:0,tx=-ny,ty=nx;
-  const ia=1/a.mass,ib=1/b.mass,inv=ia+ib;
-  const correction=Math.min(.28,Math.max(0,min-d-.005)*.52)/inv;
+  const ia=a.active?1/a.mass:0,ib=b.active?1/b.mass:0,inv=ia+ib;
+  const correction=Math.max(0,min-d-.002)*.92/inv;
   a.x-=nx*correction*ia;a.y-=ny*correction*ia;b.x+=nx*correction*ib;b.y+=ny*correction*ib;
   const rvx=b.vx-a.vx,rvy=b.vy-a.vy,normal=rvx*nx+rvy*ny;
   if(normal>1.5)continue;
@@ -81,7 +88,7 @@ export function step(s,dt=DT){
   let powered=0;
   const ea=.5*a.inertia*a.omega*a.omega,eb=.5*b.inertia*b.omega*b.omega;
   if(pass===0&&s.time-(s.kickTimes[key]??-10)>.32&&Math.min(Math.abs(a.omega),Math.abs(b.omega))>8){
-   const separation=Math.max(0,normal+J*inv),reserve=(ea+eb)*.024*cm.strike,desired=Math.min(62,Math.max(15,Math.abs(a.omega+b.omega)*.08+(Math.abs(a.omega)+Math.abs(b.omega))*.27));
+   const separation=Math.max(0,normal+J*inv),reserve=(ea+eb)*.018*cm.strike,desired=Math.min(62,Math.max(15,Math.abs(a.omega+b.omega)*.08+(Math.abs(a.omega)+Math.abs(b.omega))*.27));
    const maxJ=(Math.sqrt(separation*separation+2*inv*reserve/1.65)-separation)/inv;
    const extra=Math.min(desired*cm.strike*(s.arena==="gravity"?1:s.arena==="cyclone"?.75:.24)/inv,maxJ);
    if(extra>0){const cost=(extra*separation+.5*extra*extra*inv)*1.65;
@@ -95,9 +102,9 @@ export function step(s,dt=DT){
   const jt=clamp(-slip/effective,-J*.095,J*.095);
   a.vx-=(J*nx+jt*tx)*ia;a.vy-=(J*ny+jt*ty)*ia;
   b.vx+=(J*nx+jt*tx)*ib;b.vy+=(J*ny+jt*ty)*ib;
-  a.omega-=ra.radius*jt/a.inertia;b.omega-=rb.radius*jt/b.inertia;
-  const loss=clamp(Math.abs(normal)/850,0,.10);a.omega*=1-loss*cm.guardA;b.omega*=1-loss*cm.guardB;
-  if(Math.abs(normal)+powered>7&&s.time-(s.contactTimes[key]??-10)>.16){a.contacts++;b.contacts++;chargeHit(s,a,b,clamp((Math.abs(normal)+powered)/95,.08,1));s.contactTimes[key]=s.time;event(s,{kind:'impact',a:a.id,b:b.id,x:(a.x+nx*ra.radius+b.x-nx*rb.radius)/2,y:(a.y+ny*ra.radius+b.y-ny*rb.radius)/2,partA:ra.part,partB:rb.part,ax:a.x+nx*ra.radius,ay:a.y+ny*ra.radius,bx:b.x-nx*rb.radius,by:b.y-ny*rb.radius,nx,ny,strength:clamp((Math.abs(normal)+powered)/95,.08,1),powered:powered>0,elemental:cm.strike>1});elementalContact(s,a,b,e=>event(s,e))}
+  if(a.active)a.omega-=ra.radius*jt/a.inertia;if(b.active)b.omega-=rb.radius*jt/b.inertia;
+  const loss=clamp(Math.abs(normal)/1500,0,.065);a.omega*=1-loss*cm.guardA;b.omega*=1-loss*cm.guardB;
+  if(Math.abs(normal)+powered>7&&s.time-(s.contactTimes[key]??-10)>.31){a.contacts++;b.contacts++;if(a.active&&b.active)chargeHit(s,a,b,clamp((Math.abs(normal)+powered)/95,.08,1));s.contactTimes[key]=s.time;event(s,{kind:'impact',a:a.id,b:b.id,x:(a.x+nx*ra.radius+b.x-nx*rb.radius)/2,y:(a.y+ny*ra.radius+b.y-ny*rb.radius)/2,partA:ra.part,partB:rb.part,ax:a.x+nx*ra.radius,ay:a.y+ny*ra.radius,bx:b.x-nx*rb.radius,by:b.y-ny*rb.radius,nx,ny,strength:clamp((Math.abs(normal)+powered)/95,.08,1),powered:powered>0,elemental:cm.strike>1});if(a.active&&b.active)elementalContact(s,a,b,e=>event(s,e))}
  }
  for(const p of s.players){
   if(!p.active)continue;
@@ -109,6 +116,14 @@ export function step(s,dt=DT){
    const v=p.vx*nx+p.vy*ny;
    if(v>0){p.vx-=(1+ARENAS[s.arena].wall)*v*nx;p.vy-=(1+ARENAS[s.arena].wall)*v*ny;p.omega*=1-clamp(v/280,.004,.09);if(v>2)event(s,{kind:'wall',id:p.id,x:p.x+nx*p.radius,y:p.y+ny*p.radius,nx:-nx,ny:-ny,strength:clamp(v/65,.04,1)})}
   }
+ }
+ // Final positional pass after wall clamping prevents visible interpenetration at the wall.
+ for(let pass=0;pass<5;pass++)for(let i=0;i<s.players.length;i++)for(let j=i+1;j<s.players.length;j++){
+  const a=s.players[i],b=s.players[j];if(a.out||b.out||(!a.active&&!b.active))continue;const dx=b.x-a.x,dy=b.y-a.y,d=hypot(dx,dy),angle=Math.atan2(dy,dx),nx=d>1e-7?dx/d:1,ny=d>1e-7?dy/d:0;
+  const gap=contactSupport(a,angle)+contactSupport(b,angle+Math.PI)-d;if(gap<=.005)continue;
+  const ia=a.active?1/a.mass:0,ib=b.active?1/b.mass:0,inv=ia+ib;
+  a.x-=nx*gap*ia/inv;a.y-=ny*gap*ia/inv;b.x+=nx*gap*ib/inv;b.y+=ny*gap*ib/inv;
+  for(const p of [a,b])if(p.active&&!isGate(Math.atan2(p.y,p.x),s.arena)){const r=hypot(p.x,p.y),limit=R-p.radius;if(r>limit){p.x*=limit/r;p.y*=limit/r}}
  }
  const alive=s.players.filter(p=>p.active);
  if(!s.resultLocked){const result=decideRound(s);if(result){Object.assign(s,result,{resultLocked:true,resultTime:s.time});event(s,{kind:'result',...result});}}

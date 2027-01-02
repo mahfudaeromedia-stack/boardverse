@@ -74,27 +74,32 @@ function spriteTexture(){
  const n=32,d=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const r=Math.hypot(x-15.5,y-15.5)/15.5,i=(y*n+x)*4;d[i]=d[i+1]=d[i+2]=255;d[i+3]=Math.round(255*Math.max(0,1-r)**2.2)}const t=new T.DataTexture(d,n,n,T.RGBAFormat);t.needsUpdate=true;return t;
 }
 export function makeElementVfx(scene,height){
- const root=new T.Group();scene.add(root);const auras=new Map(),reactions=new Map(),waves=[],trail=[],cap=1300,pos=new Float32Array(cap*3),cols=new Float32Array(cap*3),geo=new T.BufferGeometry(),texture=spriteTexture();
+ const root=new T.Group();scene.add(root);const auras=new Map(),reactions=new Map(),auraPool=[],reactionPool=[],waves=[],trail=[],cap=1300,pos=new Float32Array(cap*3),cols=new Float32Array(cap*3),geo=new T.BufferGeometry(),texture=spriteTexture();
  geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('color',new T.BufferAttribute(cols,3));geo.setDrawRange(0,0);
  const cloud=new T.Points(geo,new T.PointsMaterial({size:1.03,map:texture,vertexColors:true,transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}));cloud.frustumCulled=false;root.add(cloud);
  let lastSpawn=0;
  const emit=(x,z,color,n=32,spread=16,y=2)=>{const c=new T.Color(color);for(let i=0;i<n;i++){const a=Math.random()*TAU,r=Math.random()*3;trail.push({x:x+Math.cos(a)*r,z:z+Math.sin(a)*r,y:height(x,z)+y,vx:Math.cos(a)*spread*Math.random(),vz:Math.sin(a)*spread*Math.random(),vy:3+Math.random()*9,life:.45+Math.random()*.45,max:.95,c})}};
- function wave(e){const color=ELEMENTS[e.element]?.color??0xf3d4ff;for(let i=0;i<3;i++){const m=terrainRing(i===1?0xffffff:color,1,.35+i*.14,.45);m.position.set(e.x,height(e.x,e.y),e.y);root.add(m);waves.push({m,x:e.x,z:e.y,t:-i*.075,max:e.kind==='skill'?13:e.kind==='surge'?10:7})}emit(e.x,e.y,color,e.kind==='skill'?100:69,22,2.7)}
+ function wave(e){const color=ELEMENTS[e.element]?.color??0xf3d4ff;for(let i=0;i<(e.ultimate?5:3);i++){const m=terrainRing(i===1?0xffffff:color,1,.35+i*.14,.45);m.position.set(e.x,height(e.x,e.y),e.y);root.add(m);waves.push({m,x:e.x,z:e.y,t:-i*.075,max:e.ultimate?21:e.kind==='skill'?10:e.kind==='surge'?10:7})}emit(e.x,e.y,color,e.ultimate?155:e.kind==='skill'?74:49,e.ultimate?32:18,2.7)}
  function handle(e){if(['skill','skillHit','surge'].includes(e.kind))wave(e);if(e.kind==='skillHit')emit(e.x,e.y,ELEMENTS[e.element].color,115,29,3.1)}
+
+ function prewarm(elements,compile){root.visible=true;for(const key of new Set(elements)){for(const power of [1,1.85]){if(!auraPool.some(a=>a.element===key&&a.power===power)){const a=makeAura(key,power);auraPool.push(a);root.add(a.group);a.group.visible=true;compile();a.group.visible=false;a.group.removeFromParent()}}if(!reactionPool.some(r=>r.kind===key)){const r=makeReaction(key,1);reactionPool.push(r);root.add(r.group);r.group.visible=true;compile();r.group.visible=false;r.group.removeFromParent()}}}
+ function release(a,pool){a.group.visible=false;a.group.removeFromParent();pool.push(a)}
+ function takeAura(key,power){const i=auraPool.findIndex(a=>a.element===key&&a.power===power),a=i>=0?auraPool.splice(i,1)[0]:makeAura(key,power);root.add(a.group);a.group.visible=true;return a}
+ function takeReaction(key,power){const i=reactionPool.findIndex(a=>a.kind===key),r=i>=0?reactionPool.splice(i,1)[0]:makeReaction(key,power);root.add(r.group);r.group.visible=true;return r}
  function update(match,dt,visible=true){
   root.visible=visible;const elemental=match?.rules.mode==='elemental';
   if(!elemental){clear();return}
   for(const p of match.players){
    let re=reactions.get(p.id),r=p.reaction;
-   if(!r||!p.active||match.resultLocked){if(re){disposeGroup(re.group);reactions.delete(p.id)}}else{
-    if(!re||re.kind!==r.kind){if(re)disposeGroup(re.group);re=makeReaction(r.kind,r.power);reactions.set(p.id,re);root.add(re.group)}
+   if(!r||!p.active||match.resultLocked){if(re){release(re,reactionPool);reactions.delete(p.id)}}else{
+    if(!re||re.kind!==r.kind){if(re)release(re,reactionPool);re=takeReaction(r.kind,r.power);reactions.set(p.id,re)}
     const age=Math.max(0,match.time-r.start),f=Math.min(1,Math.max(0,(r.until-match.time)/(r.until-r.start)));
     re.group.position.set(p.x,height(p.x,p.y),p.y);re.shell.material.uniforms.uTime.value=age;re.shell.material.uniforms.uPower.value=(.48+.52*f)*r.power;re.decor.rotation.y+=dt*(r.kind==='tempest'?6:r.kind==='eclipse'?-4:2.5);re.decor.scale.setScalar(.8+.3*f+.11*Math.sin(age*18));re.light.intensity=19*f*r.power;
     if(r.kind==='volt')re.decor.visible=Math.sin(age*57)>-.5;
    }
-   let a=auras.get(p.id);if(!p.skill||!p.active||match.resultLocked){if(a){disposeGroup(a.group);auras.delete(p.id)}continue}
-   if(!a){a=makeAura(p.skill.element,p.skill.power);auras.set(p.id,a);root.add(a.group)}
-   a.group.position.set(p.x,height(p.x,p.y),p.y);a.rotor.rotation.y+=dt*(a.element==='tempest'?5.1:a.element==='volt'?4.4:2.2);shapeTerrain(a.floor,p.x,p.y,height,5.2+.55*Math.sin(match.time*11));shapeTerrain(a.inner,p.x,p.y,height,4.4+.27*Math.cos(match.time*13));for(const m of a.decor.children)if(m.userData.terrain)shapeTerrain(m,p.x,p.y,height);a.light.intensity=13+8*Math.sin(match.time*12)**2;
+   let a=auras.get(p.id);if(!p.skill||!p.active||match.resultLocked){if(a){release(a,auraPool);auras.delete(p.id)}continue}
+   if(!a){a=takeAura(p.skill.element,p.skill.power);auras.set(p.id,a)}
+   a.group.position.set(p.x,height(p.x,p.y),p.y);a.rotor.rotation.y+=dt*(a.element==='tempest'?5.1:a.element==='volt'?4.4:2.2);shapeTerrain(a.floor,p.x,p.y,height,5.2+.55*Math.sin(match.time*11));shapeTerrain(a.inner,p.x,p.y,height,4.4+.27*Math.cos(match.time*13));for(const m of a.decor.children)if(m.userData.terrain)shapeTerrain(m,p.x,p.y,height);a.light.intensity=(13+8*Math.sin(match.time*12)**2)*(a.power>1?1.4:1);
    if(a.element==='volt')a.rotor.visible=Math.sin(match.time*47)>-.6;
   }
   lastSpawn+=dt;if(lastSpawn>.032){lastSpawn=0;for(const p of match.players){if(!p.active||match.resultLocked)continue;const speed=Math.hypot(p.vx,p.vy),color=ELEMENTS[p.element].color;if(p.reaction)emit(p.x,p.y,ELEMENTS[p.reaction.kind].color,9,5,2.8);if(p.skill||speed>8)emit(p.x,p.y,color,p.skill?12:2,p.skill?5:1.5,p.skill?3:1.4)}}
@@ -103,6 +108,7 @@ export function makeElementVfx(scene,height){
   if(trail.length>cap)trail.splice(0,trail.length-cap);let j=0;
   for(const p of trail){pos.set([p.x,p.y,p.z],j*3);const f=Math.min(1,p.life/p.max);cols.set([p.c.r*f,p.c.g*f,p.c.b*f],j*3);j++}geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.setDrawRange(0,j);
  }
- function clear(){for(const r of reactions.values())disposeGroup(r.group);reactions.clear();for(const a of auras.values())disposeGroup(a.group);auras.clear();for(const w of waves)disposeGroup(w.m);waves.length=0;trail.length=0;geo.setDrawRange(0,0)}
- return {handle,update,clear};
+ function clear(){for(const r of reactions.values())release(r,reactionPool);reactions.clear();for(const a of auras.values())release(a,auraPool);auras.clear();for(const w of waves)disposeGroup(w.m);waves.length=0;trail.length=0;geo.setDrawRange(0,0)}
+ function dispose(){clear();for(const a of [...auraPool,...reactionPool])disposeGroup(a.group);auraPool.length=0;reactionPool.length=0;texture.dispose()}
+ return {handle,update,clear,prewarm,dispose};
 }

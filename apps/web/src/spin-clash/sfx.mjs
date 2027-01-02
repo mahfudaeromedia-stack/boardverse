@@ -16,7 +16,7 @@ export function impactWave(sampleRate,variant=0,wall=false){
  return d
 }
 export function elementalWave(sampleRate,element,ultimate=false){
- const length=ultimate?1.55:.95,n=Math.round(sampleRate*length),out=new Float32Array(n);let seed=89173,low=0;const key=['inferno','tempest','volt','titan','glacier','eclipse'].indexOf(element);
+ const length=ultimate?2.35:.82,n=Math.round(sampleRate*length),out=new Float32Array(n);let seed=89173,low=0;const key=['inferno','tempest','volt','titan','glacier','eclipse'].indexOf(element);
  let peak=0;for(let i=0;i<n;i++){const t=i/sampleRate,u=t/length;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const noise=seed/4294967296*2-1;low+=.07*(noise-low);const env=Math.min(1,t/.015)*Math.max(0,1-u)**1.8;
  const bass=Math.sin(2*Math.PI*(76*t-14*t*t))*Math.exp(-t*5);
  let v=0;
@@ -28,6 +28,7 @@ export function elementalWave(sampleRate,element,ultimate=false){
  case 4:v=.42*(noise-low)*Math.exp(-t*7)+.45*Math.sin(2*Math.PI*1260*t)*Math.exp(-t*8)+.33*Math.sin(2*Math.PI*1930*t)*Math.exp(-t*12)+.22*bass;break;
  default:v=.74*Math.sin(2*Math.PI*(52*t+42*t*t))+.58*low+.24*Math.sin(2*Math.PI*(240*t-89*t*t));break;
  }
+ if(ultimate){const surge=Math.exp(-Math.max(0,t-.2)*3.5)*Math.min(1,t/.2),sub=(Math.sin(2*Math.PI*(48*t-3*t*t))+.5*Math.sin(2*Math.PI*29*t))*surge;const blast=t>.28?Math.exp(-(t-.28)*9)*(noise-low):0;v=v*.8+sub*1.2+blast*.95;}
  out[i]=Math.tanh(v*1.5)*env;peak=Math.max(peak,Math.abs(out[i]));}
  for(let i=0;i<n;i++)out[i]*=.88/Math.max(.001,peak);
  return out;

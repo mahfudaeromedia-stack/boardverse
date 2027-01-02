@@ -1,3 +1,4 @@
+import {gameAudio} from './audio';
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {useMotionRelay} from './PlayverseRelay';
 import {createSpinView,type BattleState,type BattleConfig,type Loadout} from './spin-clash/battle-view.mjs';
@@ -42,6 +43,7 @@ export function SpinClash({onBack,sfxVolume}:{onBack:()=>void;sfxVolume:number})
  useEffect(()=>{scene.current?.configure(cfg,loadouts);if(phase==='loadout')scene.current?.previewTop(selected);else if(phase!=='battle')scene.current?.previewArena(cfg.arena)},[cfg,loadouts,selected,phase]);
  useEffect(()=>{publishRef.current()},[cfg,loadouts,phase,connected.join(',')]);
  useEffect(()=>{scene.current?.setVolume(sfxVolume)},[sfxVolume]);
+ useEffect(()=>{gameAudio.setTheme('galactic',true,phase==='battle'&&!data?.finished?'spin-clash-battle':'spin-clash-menu')},[phase,data?.finished]);
  useEffect(()=>{if(!phone){seats.current.clear();lastState.current='';setConnected([false,false,false,false])}else if(relay.online){lastState.current='';publish()}},[phone,relay.online,relay.room?.code]);
  const change=(patch:Partial<BattleConfig>)=>setCfg(old=>({...old,...patch}));
  const update=(patch:Partial<Loadout>)=>setLoadouts(old=>old.map((v,i)=>i===selected?{...v,...patch}:v));

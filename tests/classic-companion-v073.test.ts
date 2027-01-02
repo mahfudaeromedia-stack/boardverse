@@ -94,12 +94,12 @@ test('all twelve game components register an explicit controller adapter and pro
  assert.match(read('server/start.mjs'),/classicApi\(req,res/);
 });
 
-import {newCongklak,congklakMotion} from '../packages/games/classic-expansion';
+import {newCongklak,congklakMotion,congklakChoices} from '../packages/games/classic-expansion';
 test('host relay executes successive legal Congklak moves using real authoritative game rules',()=>{
  const r=new ClassicRooms(),h=r.handle('create',{game:'congklak',names:['A','B']});
  const seats=[0,1].map(seat=>r.handle('join',{code:h.code,seat}));r.handle('start',h);
  let s=newCongklak(),revision=1,ack=0;
- const views=()=>classicSeatViews(2,s.turn,{message:'Choose a pit',buttons:Array.from({length:7},(_,i)=>({id:'pit:'+(s.turn*8+i),label:String(i+1),disabled:s.pits[s.turn*8+i]===0}))});
+ const views=()=>classicSeatViews(2,s.turn,{message:'Choose a pit',buttons:Array.from({length:16},(_,i)=>({id:'pit:'+i,label:String(s.pits[i]),disabled:!congklakChoices(s).includes(i)}))});
  for(let i=0;i<6&&!s.done;i++){
   const v=views();r.handle('sync',{...h,revision,views:v,ack});
   const seat=s.turn,action=v[seat]!.buttons.find(b=>!b.disabled)!.id;

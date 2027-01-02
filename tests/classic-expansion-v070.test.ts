@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newCongklak,sow,newCheckers,checkerMoves,moveChecker,newDomino,dominoPlay,dominoEnds,dominoDrawOrPass,dominoPips,newMaze,mazeStep,type Checkers,type Direction} from '../packages/games/classic-expansion';
+import {newCongklak,congklakChoices,sow,newCheckers,checkerMoves,moveChecker,newDomino,dominoPlay,dominoEnds,dominoDrawOrPass,dominoPips,newMaze,mazeStep,type Checkers,type Direction} from '../packages/games/classic-expansion';
 test('Congklak conserves 98 seeds, rejects opponent pits, and finishes a complete game',()=>{
- let s=newCongklak();assert.strictEqual(sow(s,8),s);assert.strictEqual(sow(s,7),s);let n=0;while(!s.done&&n++<5000){const chosen=s.pits.findIndex((p,i)=>p>0&&i>=s.turn*8&&i<s.turn*8+7);const prev=s;s=sow(s,chosen);assert.notStrictEqual(s,prev);assert.equal(s.pits.reduce((a,b)=>a+b,0),98);assert.ok(s.trail.every(i=>i!==(prev.turn===0?15:7)))}assert.ok(s.done);assert.equal(s.pits[7]+s.pits[15],98);
+ let s=newCongklak();assert.strictEqual(sow(s,8),s);assert.strictEqual(sow(s,7),s);let n=0;while(!s.done&&n++<5000){const chosen=congklakChoices(s)[0];const prev=s;s=sow(s,chosen);assert.notStrictEqual(s,prev);assert.equal(s.pits.reduce((a,b)=>a+b,0),98);assert.ok(s.trail.every(i=>i!==(prev.turn===0?15:7)))}assert.ok(s.done);assert.equal(s.pits[7]+s.pits[15],98);
 });
 test('Congklak own store grants another turn and landing on empty own pit captures opposite',()=>{
- assert.equal(sow(newCongklak(),0).turn,0);const s=newCongklak();s.pits.fill(0);s.pits[0]=1;s.pits[13]=5;s.pits[2]=1;s.pits[8]=1;const next=sow(s,0);assert.equal(next.pits[7],6);assert.equal(next.pits[1],0);assert.equal(next.pits[13],0);assert.equal(next.turn,1);
+ assert.equal(sow(newCongklak(),0).turn,0);const s=newCongklak();s.pits.fill(0);s.pits[0]=1;s.pits[13]=5;s.pits[2]=1;s.pits[8]=1;const capture=sow(s,0);assert.equal(capture.capture,1);assert.deepEqual(congklakChoices(capture),[13]);assert.equal(capture.pits[1],1);const next=sow(capture,13);assert.equal(next.pits[7],6);assert.equal(next.pits[1],0);assert.equal(next.pits[13],0);assert.equal(next.turn,1);
 });
 test('Checkers starts with 12 pieces each, allows only diagonals, and rejects invalid moves',()=>{
  const s=newCheckers();assert.equal(s.board.filter(p=>p?.seat===0).length,12);assert.equal(s.board.filter(p=>p?.seat===1).length,12);assert.equal(checkerMoves(s).length,7);assert.strictEqual(moveChecker(s,40,32),s);
@@ -23,3 +23,5 @@ test('Labyrinth seeded maze is a connected tree, walls reciprocal, finish stops 
  assert.equal(seen.size,size*size);assert.equal(open/2,size*size-1);assert.ok(final);assert.strictEqual(mazeStep(final!,'up'),final);
  }
 });
+
+test('Congklak requires explicit pickup on an occupied opponent pit',()=>{const s=newCongklak();const next=sow(s,2);assert.equal(next.forced,9);assert.equal(next.turn,0);assert.deepEqual(congklakChoices(next),[9]);assert.equal(next.pits[9],8);assert.strictEqual(sow(next,0),next);assert.notStrictEqual(sow(next,9),next);});

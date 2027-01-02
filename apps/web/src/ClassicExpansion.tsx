@@ -1,40 +1,42 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {expansionNames,newCongklak,congklakMotion,newCheckers,checkerMoves,moveChecker,newDomino,dominoEnds,dominoPlay,dominoDrawOrPass,dominoPips,newMaze,mazeStep,type ExpansionGame,type Tile,type End,type Direction} from '../../../packages/games/classic-expansion';
+import {expansionNames,newCongklak,congklakMotion,congklakChoices,newCheckers,checkerMoves,moveChecker,newDomino,dominoEnds,dominoPlay,dominoDrawOrPass,dominoPips,newMaze,mazeStep,type ExpansionGame,type Tile,type End,type Direction} from '../../../packages/games/classic-expansion';
 import {StrategyPlay} from './StrategyGames';
 import {HeritagePlay} from './HeritageGames';
 import {gameAudio} from './audio';
 import './classic-expansion.css';
-import {ClassicGesture} from './ClassicGesture';
+import {CongklakCamera} from './CongklakCamera';
+import './congklak-v075.css';
 import {ClassicSession,useClassicInput,useClassicRemote,useClassicPlayer,type ClassicView} from './ClassicSession';
 
 function CongklakGame({paused}:{paused:boolean}){
  const player=useClassicPlayer(),remote=useClassicRemote();
- const [s,set]=useState(newCongklak),[frame,setFrame]=useState<number[]|null>(null),[lit,setLit]=useState(-1),[held,setHeld]=useState(0),[stage,setStage]=useState(''),board=useRef<HTMLDivElement>(null),active=useRef(true),busy=useRef(false),flying=useRef(new Set<HTMLElement>());
- useEffect(()=>{active.current=true;return()=>{active.current=false;for(const el of flying.current){el.getAnimations().forEach(a=>a.cancel());el.remove()}flying.current.clear()}},[]);
- const fly=async(from:number,to:number,count:number,duration:number)=>{
-  const a=board.current?.querySelector<HTMLElement>('[data-pit="'+from+'"]')?.getBoundingClientRect(),b=board.current?.querySelector<HTMLElement>('[data-pit="'+to+'"]')?.getBoundingClientRect();
-  if(!a||!b||!active.current)return;
-  const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
-  const nodes=Array.from({length:Math.min(5,count)},(_,j)=>{const el=document.createElement('span');el.className='congklak-flying-seed';el.style.left=x+'px';el.style.top=y+'px';el.setAttribute('aria-hidden','true');document.body.appendChild(el);flying.current.add(el);
-   const arc=Math.min(84,Math.max(20,Math.hypot(dx,dy)*.28));const anim=el.animate([{transform:'translate(-50%,-50%) scale(.9)'},{transform:'translate(calc(-50% + '+(dx*.48+j*3)+'px),calc(-50% + '+(dy*.48-arc-j*4)+'px)) rotate(85deg) scale(1.2)',offset:.49},{transform:'translate(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px)) rotate(170deg) scale(.8)'}],{duration,delay:j*22,easing:'linear',fill:'forwards'});return anim.finished.catch(()=>{}).finally(()=>{el.remove();flying.current.delete(el)})});
-  await Promise.all(nodes);
- };
- const play=async(i:number)=>{if(paused||busy.current)return;const {next,moves}=congklakMotion(s,i);if(next===s)return;busy.current=true;const visible=[...s.pits];let hand=visible[i];visible[i]=0;setFrame([...visible]);setHeld(hand);setLit(i);setStage('Picking up seeds');
-  // Lift a visible cluster from the chosen pit first; then sow each seed on arrival.
-  const origin=board.current?.querySelector<HTMLElement>('[data-pit="'+i+'"]')?.getBoundingClientRect();
-  if(origin){const nodes=Array.from({length:Math.min(hand,7)},(_,j)=>{const e=document.createElement('span');e.className='congklak-flying-seed';e.style.left=(origin.left+origin.width/2+(j%3-1)*7)+'px';e.style.top=(origin.top+origin.height/2+Math.floor(j/3)*5)+'px';e.setAttribute('aria-hidden','true');document.body.appendChild(e);flying.current.add(e);return e.animate([{transform:'translate(-50%,-50%) scale(.7)',opacity:1},{transform:'translate(-50%,-140%) scale(1.18)',opacity:1},{transform:'translate(-50%,-170%) scale(.8)',opacity:0}],{duration:230,delay:j*18,fill:'forwards'}).finished.catch(()=>{}).finally(()=>{e.remove();flying.current.delete(e)})});await Promise.all(nodes)}
-  if(!active.current)return;
+ const [s,set]=useState(newCongklak),[frame,setFrame]=useState<number[]|null>(null),[lit,setLit]=useState(-1),[held,setHeld]=useState(0),[stage,setStage]=useState(''),[speed,setSpeed]=useState<'relaxed'|'normal'|'fast'>('normal'),board=useRef<HTMLDivElement>(null),handEl=useRef<HTMLDivElement>(null),active=useRef(true),busy=useRef(false),flying=useRef(new Set<HTMLElement>());
+ const pos=useRef({x:0,y:0}),scale=speed==='relaxed'?1.5:speed==='fast'?.65:1;
+ useEffect(()=>{active.current=true;return()=>{active.current=false;for(const el of flying.current){el.getAnimations().forEach(a=>a.cancel());el.remove()}flying.current.clear();handEl.current?.getAnimations().forEach(a=>a.cancel())}},[]);
+ const center=(i:number)=>{const r=board.current?.querySelector<HTMLElement>('[data-pit="'+i+'"]')?.getBoundingClientRect();return r?{x:r.left+r.width/2,y:r.top+r.height/2}:null};
+ const wait=(ms:number)=>new Promise<void>(r=>window.setTimeout(r,ms*scale));
+ const moveHand=async(i:number,ms:number,grip:boolean)=>{const to=center(i),el=handEl.current;if(!el||!to||!active.current)return;const from=pos.current.x?pos.current:{x:to.x,y:to.y+70};el.classList.toggle('grip',grip);el.style.visibility='visible';const key=(p:{x:number;y:number},lift:number)=>'translate('+p.x+'px,'+(p.y-lift)+'px) translate(-50%, -85%)';
+  await el.animate([{transform:key(from,0)},{transform:key({x:(from.x+to.x)/2,y:(from.y+to.y)/2},25),offset:.52},{transform:key(to,0)}],{duration:ms*scale,easing:'cubic-bezier(.32,.04,.24,1)',fill:'forwards'}).finished.catch(()=>{});pos.current=to;el.style.transform=key(to,0);el.getAnimations().forEach(a=>a.cancel())};
+ const drop=async(i:number,count:number)=>{const b=center(i);if(!b||!active.current)return;const nodes=Array.from({length:Math.min(7,count)},(_,j)=>{const e=document.createElement('span');e.className='congklak-flying-seed';e.style.left=(b.x+(j%3-1)*5)+'px';e.style.top=b.y+'px';e.setAttribute('aria-hidden','true');document.body.appendChild(e);flying.current.add(e);return e.animate([{transform:'translate(-50%,-48px) rotate(3deg)'},{transform:'translate(-50%,-50%) rotate(50deg)',offset:.78},{transform:'translate(-50%,-50%) rotate(65deg) scale(.85)'}],{duration:185*scale,delay:j*24*scale,easing:'cubic-bezier(.5,.05,.8,.9)',fill:'forwards'}).finished.catch(()=>{}).finally(()=>{e.remove();flying.current.delete(e)})});await Promise.all(nodes)};
+ const play=async(i:number)=>{if(paused||busy.current)return;const {next,moves}=congklakMotion(s,i);if(next===s)return;busy.current=true;const visible=[...s.pits];let hand=0;setFrame([...visible]);setLit(i);
+  if(s.capture===null){setStage('Picking up seeds');await moveHand(i,500,false);if(!active.current)return;await wait(200);hand=visible[i];visible[i]=0;setFrame([...visible]);setHeld(hand);handEl.current?.classList.add('grip');await wait(250)}
   for(const m of moves){if(!active.current)return;setLit(m.to);setStage(m.kind==='capture'?'Capturing seeds':m.kind==='sweep'?'Collecting remaining seeds':'Sowing seeds');
-   if(m.kind!=='sow'){visible[m.from]-=m.count;setFrame([...visible])}
-   await fly(m.from,m.to,m.count,m.kind==='sow'?210:380);if(!active.current)return;
-   visible[m.to]+=m.count;if(m.kind==='sow'){hand--;setHeld(hand)}setFrame([...visible]);gameAudio.play(m.kind==='capture'?'capture':'step');
+   if(m.kind!=='sow'){await moveHand(m.from,360,false);if(!active.current)return;await wait(150);visible[m.from]-=m.count;hand=m.count;setHeld(hand);setFrame([...visible]);handEl.current?.classList.add('grip')}
+   await moveHand(m.to,280,true);if(!active.current)return;await drop(m.to,m.count);if(!active.current)return;visible[m.to]+=m.count;hand=m.kind==='sow'?hand-1:0;setHeld(hand);setFrame([...visible]);gameAudio.seedContact(m.kind==='sow'?.38:.68);await wait(80);
   }
-  if(!active.current)return;set(next);setFrame(null);setLit(-1);setHeld(0);setStage('');busy.current=false;gameAudio.play(next.done?'finish':next.pits[7]+next.pits[15]>s.pits[7]+s.pits[15]?'income':'step');
+  if(!active.current)return;set(next);setFrame(null);setLit(-1);setHeld(0);setStage('');busy.current=false;if(handEl.current)handEl.current.style.visibility='hidden';pos.current={x:0,y:0};if(next.done)gameAudio.play('finish');
  };
- useClassicInput(s.done||frame||paused?null:s.turn,{message:s.done?'Game complete':frame?'Sowing seeds':paused?'Paused':'Choose a pit',columns:4,buttons:[0,1,2,3,4,5,6].map(i=>({id:'pit:'+ (s.turn*8+i),label:'Pit '+(i+1)+' · '+s.pits[s.turn*8+i],disabled:!s.pits[s.turn*8+i]}))},id=>void play(Number(id.split(':')[1])));
- const pits=frame??s.pits;
- const pit=(i:number,large=false)=><button key={i} data-pit={i} className={'seed-pit '+(large?'store-pit ':'')+(lit===i?'sowing ':'')} disabled={paused||large||!!frame||s.done||Math.floor(i/8)!==s.turn||!pits[i]} onClick={()=>play(i)} aria-label={(large?player(i===7?0:1)+' store':'Pit '+(i%8+1))+', '+pits[i]+' seeds'}><span className="seed-cluster">{Array.from({length:Math.min(pits[i],35)},(_,j)=><i key={j} style={{'--seed-x':(50+Math.cos(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-y':(50+Math.sin(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-r':j*37+'deg'} as CSSProperties}/>)}</span><b>{pits[i]}</b></button>;
- return <><div className="table-status" role="status">{s.done?(s.pits[7]===s.pits[15]?'Draw':player(s.pits[7]>s.pits[15]?0:1)+' wins!'):frame?stage+(held?' · '+held+' in hand':'')+'…':player(s.turn)+' · Choose a pit'}</div><div className="congklak-table"><div className="congklak-seat">{player(1)} · {pits[15]} collected</div><div ref={board} className="congklak-board">{pit(15,true)}<div className="pit-rows"><div>{[14,13,12,11,10,9,8].map(i=>pit(i))}</div><div>{[0,1,2,3,4,5,6].map(i=>pit(i))}</div></div>{pit(7,true)}</div><div className="congklak-seat">{player(0)} · {pits[7]} collected</div></div>{!remote?.remote&&<ClassicGesture items={Array.from({length:7},(_,i)=>({id:String(s.turn*8+i),label:'Pit '+(i+1),disabled:!pits[s.turn*8+i]}))} columns={4} disabled={paused||!!frame||s.done} onPick={id=>void play(Number(id))}/>}<p className="table-rule">Family rules · Sow counterclockwise, skip the rival store. Land in your store for another turn; land in an empty own pit to capture opposite seeds.</p></>
+ const legal=congklakChoices(s),pits=frame??s.pits;
+ const message=s.done?'Game complete':frame?stage+' · '+held+' in hand':s.capture!==null?'Capture the highlighted opposite pit':s.forced!==null?'Pick up the highlighted pit to continue':paused?'Paused':'Choose a pit';
+ const phoneButtons=Array.from({length:16},(_,i)=>({id:'pit:'+i,label:String(pits[i]),disabled:!!frame||paused||!legal.includes(i),selected:!frame&&(s.forced===i||s.capture!==null&&14-s.capture===i)}));
+ const privateViews:ClassicView[]=[0,1].map(i=>({message:i===s.turn||s.done?player(s.turn)+' · '+message:'Waiting for '+player(s.turn),columns:8,buttons:phoneButtons.map(b=>({...b,disabled:b.disabled||i!==s.turn}))}));
+ useClassicInput(s.done||frame||paused?null:s.turn,{message,columns:8,buttons:phoneButtons},id=>void play(Number(id.split(':')[1])),privateViews);
+ const pit=(i:number,large=false)=><button key={i} data-pit={i} className={'seed-pit '+(large?'store-pit ':'')+(lit===i?'sowing ':'')+(!frame&&(s.forced===i||s.capture!==null&&14-s.capture===i)?'required-pit':'')} disabled={paused||large||!!frame||!legal.includes(i)} onClick={()=>void play(i)} aria-label={(large?player(i===7?0:1)+' store':'Pit '+(i%8+1))+', '+pits[i]+' seeds'}><span className="seed-cluster">{Array.from({length:Math.min(pits[i],35)},(_,j)=><i key={j} style={{'--seed-x':(50+Math.cos(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-y':(50+Math.sin(j*2.399)*Math.sqrt(j+1)*6.3)+'%','--seed-r':j*37+'deg'} as CSSProperties}/>)}</span><b>{pits[i]}</b></button>;
+ const seat=(i:0|1)=><div className={'cq-seat '+(s.turn===i&&!s.done?'current':'')}><span className="cq-seat-marker" aria-hidden="true"/><strong>{player(i)}</strong><span>{s.turn===i&&!s.done?'YOUR TURN':remote?.remote?'PHONE CONTROLLER':remote?.camera?'CAMERA PLAY':'LOCAL PLAY'}</span><b>{pits[i===0?7:15]} <small>seeds</small></b></div>;
+ return <><div className="table-status" role="status">{s.done?(s.pits[7]===s.pits[15]?'Draw':player(s.pits[7]>s.pits[15]?0:1)+' wins!'):player(s.turn)+' · '+message}</div><div className="congklak-table">{seat(1)}<div ref={board} className="congklak-board">{pit(15,true)}<div className="pit-rows"><div>{[14,13,12,11,10,9,8].map(i=>pit(i))}</div><div>{[0,1,2,3,4,5,6].map(i=>pit(i))}</div></div>{pit(7,true)}</div>{seat(0)}</div>
+ <div className="cq-hand" ref={handEl} aria-hidden="true"><div className="cq-palm"/>{[0,1,2,3,4].map(i=><div className={'cq-digit d'+i} key={i}><i/></div>)}{held>0&&<span className="cq-held">{held}</span>}</div>
+ <label className="cq-speed">Animation speed <select disabled={!!frame} value={speed} onChange={e=>setSpeed(e.target.value as typeof speed)}><option value="relaxed">Relaxed</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>
+ {!remote?.remote&&<CongklakCamera board={board} disabled={paused||!!frame||s.done} onPick={i=>void play(i)} auto={remote?.camera}/>}<p className="table-rule">Sow one seed per pit; skip the rival store. Pick up the highlighted pit yourself to continue. Land in your store to choose again. Capture the opposite pit when eligible.</p></>
 }
 function CheckersGame({paused}:{paused:boolean}){
  const player=useClassicPlayer();

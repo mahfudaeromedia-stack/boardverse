@@ -22,7 +22,7 @@ export function skillActive(p,key){return p.active&&p.skill?.element===key?p.ski
 export function beginSkill(s,id,ultimate=false,emit=()=>{}){
  const p=s.players[id];if(!p||!p.active||s.done||s.resultLocked||s.rules.mode!=='elemental'||s.time<p.cooldownUntil||p.skill)return false;
  const def=ELEMENTS[p.element],cost=ultimate?100:def.cost;if(p.charge+1e-8<cost)return false;
- const power=ultimate?1.45:1;
+ const power=ultimate?1.85:1;
  p.charge=clamp(p.charge-cost,0,100);p.cooldownUntil=s.time+def.cooldown*(ultimate?1.3:1);p.skill={element:p.element,power,ultimate,until:s.time+def.duration*(ultimate?1.25:1)};p.skillCount++;
  // Elemental energy is a deliberate arcade resource, not simulated mechanical spin.
  // Each cast produces a distinct bounded response immediately; no teleport or fake physical hit.
@@ -36,8 +36,8 @@ export function beginSkill(s,id,ultimate=false,emit=()=>{}){
  for(const q of s.players){
   if(!q.active||!isOpponent(p,q))continue;
   const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);
-  if(d>range||d<1e-6)continue;
-  const nx=dx/d,ny=dy/d,f=.45+.55*(1-d/range),guard=1-.45*skillActive(q,'titan');
+  if(d>range*(ultimate?1.35:1)||d<1e-6)continue;
+  const nx=dx/d,ny=dy/d,f=.45+.55*(1-d/(range*(ultimate?1.35:1))),guard=1-.45*skillActive(q,'titan');
   let kick=0,tx=0,loss=0,drag=1;
   switch(p.element){
    case 'inferno':kick=52;loss=.065;break;
@@ -56,8 +56,8 @@ export function beginSkill(s,id,ultimate=false,emit=()=>{}){
 export function applyReaction(s,p,q,power,emit){
  if(s.rules.mode!=='elemental'||s.resultLocked||!p.active||!q.active||!isOpponent(p,q))return false;
  const kind=p.element,duration={inferno:.84,tempest:1.15,volt:.65,titan:.62,glacier:1.7,eclipse:1.3}[kind],dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1;
- q.reaction={kind,source:p.id,start:s.time,until:s.time+duration,power:clamp(power,.25,1.45),nx:dx/d,ny:dy/d};
- emit({kind:'skillHit',id:p.id,target:q.id,element:kind,x:q.x,y:q.y,sourceX:p.x,sourceY:p.y,strength:power,until:q.reaction.until});
+ q.reaction={kind,source:p.id,start:s.time,until:s.time+duration,power:clamp(power,.25,1.85),nx:dx/d,ny:dy/d};
+ emit({kind:'skillHit',id:p.id,target:q.id,element:kind,x:q.x,y:q.y,sourceX:p.x,sourceY:p.y,strength:power,ultimate:!!p.skill?.ultimate,until:q.reaction.until});
  return true;
 }
 export function elementalContact(s,a,b,emit){

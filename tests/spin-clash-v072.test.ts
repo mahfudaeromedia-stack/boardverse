@@ -17,12 +17,12 @@ test('production Spin Clash owns React stages and WebGL renderer without lab DOM
  assert.match(renderer,/readyShots\.size===playerCount\(\)/);
  assert.match(renderer,/createMatch\(settings\.slice/);assert.match(renderer,/createGuardianScene\(/);
 });
-import {congklakMotion,newCongklak,sow} from '../packages/games/classic-expansion';
+import {congklakMotion,newCongklak,congklakChoices,sow} from '../packages/games/classic-expansion';
 test('Congklak animation timeline conserves seeds and matches the authoritative move, including capture and sweep',()=>{
  let s=newCongklak(),captures=0,sweeps=0;
- for(let t=0;t<180&&!s.done;t++){
-  const candidates=Array.from({length:7},(_,i)=>s.turn*8+i).filter(i=>s.pits[i]>0);
-  const i=candidates[t%candidates.length],result=congklakMotion(s,i);const pits=[...s.pits];pits[i]=0;let hand=s.pits[i];
+ for(let t=0;t<2000&&!s.done;t++){
+  const candidates=congklakChoices(s);
+  const i=candidates[t%candidates.length],result=congklakMotion(s,i);const pits=[...s.pits];let hand=0;if(s.capture===null){pits[i]=0;hand=s.pits[i];}
   for(const m of result.moves){if(m.kind==='sow')hand--;else{pits[m.from]-=m.count;captures+=Number(m.kind==='capture');sweeps+=Number(m.kind==='sweep')}pits[m.to]+=m.count;assert.equal(pits.reduce((a,b)=>a+b,0)+hand,98);}
   assert.deepEqual(pits,sow(s,i).pits);assert.equal(hand,0);s=result.next;
  }

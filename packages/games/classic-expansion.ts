@@ -5,33 +5,34 @@ export type ExpansionGame='congklak'|'checkers'|'domino'|'labyrinth'|HeritageGam
 export const expansionNames:Record<ExpansionGame,string>={congklak:'Congklak',checkers:'Checkers',domino:'Domino',labyrinth:'Labyrinth',...heritageNames,...strategyNames};
 type Seat=0|1;
 const other=(s:Seat):Seat=>s===0?1:0;
-export type Congklak={pits:number[];turn:Seat;done:boolean;last:number;trail:number[]};
-export const newCongklak=():Congklak=>({pits:Array.from({length:16},(_,i)=>i===7||i===15?0:7),turn:0,done:false,last:-1,trail:[]});
+export type Congklak={pits:number[];turn:Seat;done:boolean;last:number;trail:number[];forced:number|null;capture:number|null};
+export const newCongklak=():Congklak=>({pits:Array.from({length:16},(_,i)=>i===7||i===15?0:7),turn:0,done:false,last:-1,trail:[],forced:null,capture:null});
 const store=(s:Seat)=>s*8+7;
 const own=(i:number,s:Seat)=>i>=s*8&&i<s*8+7;
-export function sow(s:Congklak,index:number):Congklak{
- if(s.done||!own(index,s.turn)||!s.pits[index])return s;
- const pits=[...s.pits],trail:number[]=[];let hand=pits[index],i=index;pits[i]=0;
- // Single-lap family variant: skip the rival store; capture opposite seeds on an empty own pit.
- while(hand){i=(i+1)%16;if(i===store(other(s.turn)))continue;pits[i]++;hand--;trail.push(i)}
- if(own(i,s.turn)&&pits[i]===1&&pits[14-i]){pits[store(s.turn)]+=pits[14-i]+1;pits[14-i]=pits[i]=0}
- const done=([0,1] as Seat[]).some(p=>!pits.some((n,j)=>own(j,p)&&n>0));
- if(done)for(const p of [0,1] as Seat[])for(let j=p*8;j<p*8+7;j++){pits[store(p)]+=pits[j];pits[j]=0}
- return {pits,turn:i===store(s.turn)?s.turn:other(s.turn),done,last:i,trail};
+export function congklakChoices(s:Congklak):number[]{
+ if(s.done)return [];if(s.capture!==null)return [14-s.capture];if(s.forced!==null)return [s.forced];
+ return s.pits.flatMap((p,i)=>p>0&&own(i,s.turn)?[i]:[]);
 }
-// Render instructions are derived from the authoritative rule result; no turn changes mid-animation.
 export type CongklakMotion={from:number;to:number;count:number;kind:'sow'|'capture'|'sweep'};
 export function congklakMotion(s:Congklak,index:number){
- const next=sow(s,index);if(next===s)return {next,moves:[] as CongklakMotion[]};
- const pits=[...s.pits],moves:CongklakMotion[]=[];pits[index]=0;
- let previous=index;
- for(const to of next.trail){moves.push({from:previous,to,count:1,kind:'sow'});pits[to]++;previous=to}
- const last=next.last,bank=store(s.turn),opposite=14-last;
+ const moves:CongklakMotion[]=[];if(!congklakChoices(s).includes(index))return {next:s,moves};
+ const pits=[...s.pits],trail:number[]=[];let i=index,turn=s.turn,forced:number|null=null,capture:number|null=null;
  const transfer=(from:number,to:number,kind:'capture'|'sweep')=>{const count=pits[from];if(!count)return;moves.push({from,to,count,kind});pits[from]=0;pits[to]+=count};
- if(own(last,s.turn)&&pits[last]===1&&pits[opposite]){transfer(last,bank,'capture');transfer(opposite,bank,'capture')}
- if(next.done)for(const seat of [0,1] as Seat[])for(let j=seat*8;j<seat*8+7;j++)transfer(j,store(seat),'sweep');
- return {next,moves};
+ if(s.capture!==null){transfer(s.capture,store(s.turn),'capture');transfer(index,store(s.turn),'capture');i=s.capture;turn=other(s.turn)}
+ else{
+  let hand=pits[index],previous=index;pits[index]=0;
+  while(hand){i=(i+1)%16;if(i===store(other(s.turn)))continue;moves.push({from:previous,to:i,count:1,kind:'sow'});pits[i]++;hand--;trail.push(i);previous=i;}
+  if(i===store(s.turn))turn=s.turn;
+  else if(pits[i]>1){forced=i;turn=s.turn}
+  else if(own(i,s.turn)&&pits[14-i]>0){capture=i;turn=s.turn}
+  else turn=other(s.turn);
+ }
+ // Do not prematurely finish during a forced continuation or manual capture.
+ const done=forced===null&&capture===null&&([0,1] as Seat[]).some(p=>!pits.some((n,j)=>own(j,p)&&n>0));
+ if(done)for(const p of [0,1] as Seat[])for(let j=p*8;j<p*8+7;j++)transfer(j,store(p),'sweep');
+ return {next:{pits,turn,done,last:i,trail,forced,capture},moves};
 }
+export function sow(s:Congklak,index:number):Congklak{return congklakMotion(s,index).next}
 export type Checker={seat:Seat;king:boolean};
 export type Checkers={board:(Checker|null)[];turn:Seat;forced:number|null;winner:Seat|null;draw:boolean;quiet:number};
 export type CheckerMove={from:number;to:number;capture?:number};
